@@ -58,7 +58,7 @@ try {
     if (-not (Get-DhcpServerv4Scope | Where-Object ScopeId -eq '10.10.1.0')) {
         Add-DhcpServerv4Scope -Name AzureLocalLab -StartRange 10.10.1.100 -EndRange 10.10.1.199 -SubnetMask 255.255.255.0
     }
-    Set-DhcpServerv4OptionValue -ScopeId 10.10.1.0 -Router $lab.Gateway -DnsServer $lab.DomainControllerAddress -DnsDomain $lab.Domain
+    Set-DhcpServerv4OptionValue -ScopeId 10.10.1.0 -Router $lab.Gateway -DnsDomain $lab.Domain
     Get-DhcpServerv4Binding | ForEach-Object {
         Set-DhcpServerv4Binding -InterfaceAlias $_.InterfaceAlias -BindingState ($_.InterfaceAlias -eq $adapter.Name)
     }
@@ -130,6 +130,7 @@ try {
         Remove-Item 'C:\Windows\Panther\Unattend.xml' -Force -ErrorAction SilentlyContinue
     }
     New-Item -ItemType File -Path 'C:\AzureLocal\DomainCreated' -Force | Out-Null
+    Set-DhcpServerv4OptionValue -ScopeId 10.10.1.0 -DnsServer $lab.DomainControllerAddress
 
     $step = 'Azure Local operating system and virtual hardware'
     Set-AzureLocalDeploymentStatus -State Running -Step $step
