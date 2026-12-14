@@ -13,7 +13,7 @@ Deploy the migration demo infrastructure from the Azure portal, validate the dep
 - Completed [Prerequisites - Trial Entra Tenant and Azure Subscription](00-prerequisites-azure-trial-setup.md).
 - An enabled Azure subscription with Contributor or Owner access.
 - A deployment region with sufficient quota for the template VM sizes.
-- Access to the `AzureSessions` repository and its `migration_demo` path.
+- Access to the `azurelocaldemo` repository and its `azurelocal` path.
 
 ## Part 1: Start the deployment
 
@@ -54,7 +54,7 @@ Run the deployment wrapper from the repository root:
 
 ```powershell
 az login
-./migration_demo/azure/scripts/Deploy-MigrationDemo.ps1 `
+./azurelocal/azure/scripts/Deploy-MigrationDemo.ps1 `
     -Subscription '<subscription-name-or-id>' `
     -ResourceGroupName MigrationDemo `
     -Location centralus `
@@ -69,7 +69,7 @@ exemptions, and then calls `az deployment group create`. Add `-ValidateOnly` to 
 template without deploying it. To inspect every available option, run:
 
 ```powershell
-Get-Help ./migration_demo/azure/scripts/Deploy-MigrationDemo.ps1 -Detailed
+Get-Help ./azurelocal/azure/scripts/Deploy-MigrationDemo.ps1 -Detailed
 ```
 
 The deployment, resource-group creation, and removal scripts all import the shared

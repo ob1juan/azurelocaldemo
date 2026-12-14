@@ -32,10 +32,10 @@ param sqlServerEdition string = 'Developer'
 param githubAccount string = 'ob1juan'
 
 @description('Target GitHub repository name (under githubAccount)')
-param githubRepo string = 'AzureSessions'
+param githubRepo string = 'azurelocaldemo'
 
 @description('Path inside the repo to the migration demo root (no leading slash, trailing slash required)')
-param githubRepoPath string = 'migration_demo/'
+param githubRepoPath string = 'azurelocal/'
 
 @description('Target GitHub branch')
 param githubBranch string = 'main'

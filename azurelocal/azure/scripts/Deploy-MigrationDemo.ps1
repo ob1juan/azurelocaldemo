@@ -6,7 +6,7 @@ Deploys the Azure Sessions migration demo from the command line.
 
 .DESCRIPTION
 Checks and activates PIM Owner access, creates or updates the resource group and policy exemptions,
-then validates or deploys migration_demo/azure/ARM/azuredeploy.json. By default, the script deploys
+then validates or deploys azurelocal/azure/ARM/azuredeploy.json. By default, the script deploys
 the template from the repository's main branch.
 
 .PARAMETER Subscription
@@ -64,7 +64,7 @@ param(
     [string] $DeploymentName,
 
     [ValidateNotNullOrEmpty()]
-    [string] $TemplateUri = 'https://raw.githubusercontent.com/ob1juan/AzureSessions/main/migration_demo/azure/ARM/azuredeploy.json',
+    [string] $TemplateUri = 'https://raw.githubusercontent.com/ob1juan/azurelocaldemo/main/azurelocal/azure/ARM/azuredeploy.json',
 
     [string] $PimJustification = 'Activate Owner to deploy the migration demo',
 
@@ -101,10 +101,10 @@ param(
     [string] $GitHubAccount = 'ob1juan',
 
     [ValidateNotNullOrEmpty()]
-    [string] $GitHubRepo = 'AzureSessions',
+    [string] $GitHubRepo = 'azurelocaldemo',
 
     [ValidateNotNullOrEmpty()]
-    [string] $GitHubRepoPath = 'migration_demo/',
+    [string] $GitHubRepoPath = 'azurelocal/',
 
     [ValidateNotNullOrEmpty()]
     [string] $GitHubBranch = 'main',
@@ -370,7 +370,7 @@ try {
             throw @"
 Deployment '$DeploymentName' is blocked by a soft-deleted Key Vault created by an earlier '$ResourceGroupName' deployment.
 Purge the matching deleted vault before redeploying:
-  pwsh ./migration_demo/azure/scripts/Remove-MigrationDemo.ps1 -PurgeOnly -ResourceGroupName '$ResourceGroupName' -Subscription '$($account.id)'
+  pwsh ./azurelocal/azure/scripts/Remove-MigrationDemo.ps1 -PurgeOnly -ResourceGroupName '$ResourceGroupName' -Subscription '$($account.id)'
 Review the purge inventory when prompted. This is destructive and cannot be undone.
 "@
         }

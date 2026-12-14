@@ -6,7 +6,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.46.1.21595",
-      "templateHash": "13888642134174593275"
+      "templateHash": "17303788463514914755"
     }
   },
   "parameters": {
@@ -81,14 +81,14 @@
     },
     "githubRepo": {
       "type": "string",
-      "defaultValue": "AzureSessions",
+      "defaultValue": "azurelocaldemo",
       "metadata": {
         "description": "Target GitHub repository name (under githubAccount)"
       }
     },
     "githubRepoPath": {
       "type": "string",
-      "defaultValue": "migration_demo/",
+      "defaultValue": "azurelocal/",
       "metadata": {
         "description": "Path inside the repo to the migration demo root (no leading slash, trailing slash required)"
       }

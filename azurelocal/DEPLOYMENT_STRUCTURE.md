@@ -1,13 +1,13 @@
 # Migration Demo Deployment & Directory Structure Guide
 
-This document provides a comprehensive overview of the folder and file structure for the `migration_demo` environment, along with a mapping of how the deployment transitions from native Azure infrastructure to the nested Hyper-V virtual machines.
+This document provides a comprehensive overview of the folder and file structure for the `azurelocal` environment, along with a mapping of how the deployment transitions from native Azure infrastructure to the nested Hyper-V virtual machines.
 
 ## Repository Folder Structure
 
-The `migration_demo` directory is organized into three primary pillars: Azure Infrastructure, Orchestration Artifacts, and Hyper-V/OS Configurations.
+The `azurelocal` directory is organized into three primary pillars: Azure Infrastructure, Orchestration Artifacts, and Hyper-V/OS Configurations.
 
 ```text
-migration_demo/
+azurelocal/
 ├── azure/                    # Azure native infrastructure-as-code
 │   ├── ARM/                  # ARM Templates (azuredeploy.json)
 │   └── bicep/                # Bicep equivalents for Azure deployments
