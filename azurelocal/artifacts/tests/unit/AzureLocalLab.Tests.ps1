@@ -117,6 +117,43 @@ Describe 'Azure Local initial VPN mappings' {
     }
 }
 
+Describe 'Azure Local first-boot readiness' {
+    BeforeEach {
+        $tokens = $null
+        $errors = $null
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile(
+            (Join-Path $artifactPath Initialize-AzureLocal.ps1), [ref]$tokens, [ref]$errors)
+        $command = $ast.Find({
+            param($node)
+            $node -is [System.Management.Automation.Language.CommandAst] -and
+                $node.GetCommandName() -eq 'Wait-AzureLocalCondition' -and
+                $node.Extent.Text -like "*'Azure Local image bootstrap modules'*"
+        }, $true)
+        $condition = $command.CommandElements |
+            Where-Object { $_ -is [System.Management.Automation.Language.ScriptBlockExpressionAst] }
+        $script:bootstrapCondition = $condition.ScriptBlock.GetScriptBlock()
+        $lab = Get-AzureLocalLabConfiguration -NamingPrefix AzLocal
+        $credential = [pscredential]::new('Administrator', (ConvertTo-SecureString 'Test-only1!' -AsPlainText -Force))
+    }
+
+    It 'waits through the image first-boot restart' {
+        Mock Invoke-Command {
+            throw [System.Management.Automation.Remoting.PSRemotingTransportException]::new('The node restarted.')
+        }
+        (& $script:bootstrapCondition) | Should Be $false
+    }
+
+    It 'continues when the Arc initialization command is available' {
+        Mock Invoke-Command { $true }
+        (& $script:bootstrapCondition) | Should Be $true
+    }
+
+    It 'does not hide non-transport initialization failures' {
+        Mock Invoke-Command { throw [UnauthorizedAccessException]::new('Access denied.') }
+        { & $script:bootstrapCondition } | Should Throw 'Access denied'
+    }
+}
+
 Describe 'Single-node Azure Local deployment contract' {
     It 'generates one node, one teamed management-compute intent, and no storage network or witness' {
         $configuration = Get-AzureLocalLabConfiguration -NamingPrefix AzureL7

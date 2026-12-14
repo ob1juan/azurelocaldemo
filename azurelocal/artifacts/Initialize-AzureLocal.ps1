@@ -171,8 +171,13 @@ try {
     $step = 'Azure Local Arc registration'
     Set-AzureLocalDeploymentStatus -State Running -Step $step
     Wait-AzureLocalCondition -Description 'Azure Local image bootstrap modules' -TimeoutSeconds 1800 -Condition {
-        Invoke-Command -VMName $lab.Names.Node -Credential $credential -ScriptBlock {
-            [bool](Get-Command Invoke-AzStackHciArcInitialization -ErrorAction SilentlyContinue)
+        try {
+            Invoke-Command -VMName $lab.Names.Node -Credential $credential -ErrorAction Stop -ScriptBlock {
+                [bool](Get-Command Invoke-AzStackHciArcInitialization -ErrorAction SilentlyContinue)
+            }
+        } catch [System.Management.Automation.Remoting.PSRemotingTransportException] {
+            Write-Verbose "The Azure Local image is still restarting during bootstrap: $($_.Exception.Message)"
+            $false
         }
     }
     $nodeResourceId = "$resourceGroupId/providers/Microsoft.HybridCompute/machines/$($lab.Names.Node)"
