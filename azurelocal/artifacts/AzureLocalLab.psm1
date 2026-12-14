@@ -182,6 +182,20 @@ function Save-AzureLocalImage {
     if ((Get-Item -LiteralPath $Path).Length -eq 0) { throw "Image file is empty: $Path" }
 }
 
+function Mount-AzureLocalVhd {
+    param([Parameter(Mandatory)][string]$Path)
+
+    for ($attempt = 1; $attempt -le 24; $attempt++) {
+        try {
+            return Mount-VHD -Path $Path -Passthru -ErrorAction Stop
+        } catch {
+            if ($_.Exception.Message -notmatch '0x80070020' -or $attempt -eq 24) { throw }
+            Write-Warning "The offline VHD is temporarily in use; retrying mount ($attempt/24)."
+            Start-Sleep -Seconds 5
+        }
+    }
+}
+
 function New-AzureLocalWindowsVM {
     param(
         [Parameter(Mandatory)][ValidatePattern('^[A-Za-z][A-Za-z0-9-]{0,13}$')][string]$Name,
@@ -238,7 +252,7 @@ function New-AzureLocalWindowsVM {
         }
     }
     if ($Generation -eq 2) { Set-VMFirmware -VMName $Name -EnableSecureBoot On -SecureBootTemplate MicrosoftWindows }
-    $mount = Mount-VHD -Path $osDisk -Passthru
+    $mount = Mount-AzureLocalVhd -Path $osDisk
     $temporaryLetters = @()
     try {
         foreach ($partition in @($mount | Get-Disk | Get-Partition | Where-Object Type -in @('Basic', 'IFS'))) {

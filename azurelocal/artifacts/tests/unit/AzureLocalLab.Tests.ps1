@@ -2,6 +2,32 @@ $artifactPath = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 Import-Module (Join-Path $artifactPath AzureLocalLab.psm1) -Force
 
 InModuleScope AzureLocalLab {
+    function Mount-VHD { [CmdletBinding()] param([string]$Path, [switch]$Passthru) }
+
+    Describe 'Azure Local offline servicing readiness' {
+        BeforeEach {
+            $script:mountCalls = 0
+            Mock Start-Sleep {}
+        }
+
+        It 'retries a transient sharing violation from offline servicing' {
+            Mock Mount-VHD {
+                $script:mountCalls++
+                if ($script:mountCalls -eq 1) { throw 'The file is in use (0x80070020).' }
+                [pscustomobject]@{ Path = $Path; DiskNumber = 2 }
+            }
+            $mounted = Mount-AzureLocalVhd -Path 'C:\Test\OS.vhdx'
+            $mounted.DiskNumber | Should Be 2
+            $script:mountCalls | Should Be 2
+        }
+
+        It 'surfaces other mount errors without retrying' {
+            Mock Mount-VHD { $script:mountCalls++; throw 'Access is denied (0x80070005).' }
+            { Mount-AzureLocalVhd -Path 'C:\Test\OS.vhdx' } | Should Throw 'Access is denied'
+            $script:mountCalls | Should Be 1
+        }
+    }
+
     Describe 'Azure Local image verification' {
         BeforeEach {
             $script:imagePath = Join-Path ([IO.Path]::GetTempPath()) "azurelocal-image-$([guid]::NewGuid()).vhdx"
