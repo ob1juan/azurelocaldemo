@@ -1,6 +1,16 @@
 # Lab 03: Azure Migrate Setup
 
-Configure the Azure Migrate project and appliance, register the Hyper-V source, discover the nested workloads, and prepare the environment for assessment and migration demonstrations.
+Configure the Azure Migrate project and appliance for optional discovery and assessment exercises against the Azure Local lab.
+
+> [!IMPORTANT]
+> Azure Local is not listed as a supported source host operating system in the
+> [Hyper-V assessment](https://learn.microsoft.com/azure/migrate/migrate-support-matrix-hyper-v)
+> or [Hyper-V migration](https://learn.microsoft.com/azure/migrate/migrate-support-matrix-hyper-v-migration)
+> support matrices. The Hyper-V workflow below is an evaluation exercise, not a
+> supported Azure Local replication path or part of automated deployment acceptance.
+> Do not install replication software on Azure Local unless Microsoft explicitly
+> supports that combination. SQL database migration in [Lab 04](04-sql-database-migration.md)
+> connects directly to SQL Server and does not depend on this optional exercise.
 
 ## Outcomes
 
@@ -12,9 +22,13 @@ Configure the Azure Migrate project and appliance, register the Hyper-V source, 
 ## Prerequisites
 
 - Completed [Lab 02 - Login to Host VM](02-login-to-host-vm.md).
-- The host VM and nested workloads are available.
+- The Azure Local deployment health checks pass and the workload VMs are running on `AzLocal-node`.
 - The Azure Migrate project created by the deployment is in the active subscription.
-- The appliance URL is reachable from the host: `https://migdem-am:44368/`.
+- The appliance URL is reachable from `AzLocal-Host`: `https://AzLocal-am:44368/`.
+
+The default resource group is **AzureLocal** and the project is **AzureLocal-Test**.
+Replace `AzLocal` consistently if you selected another naming prefix. Screenshots
+illustrate the earlier portal workflow and may show historical names.
 
 ## Part 1: Open the Azure Migrate project
 
@@ -32,7 +46,7 @@ Configure the Azure Migrate project and appliance, register the Hyper-V source, 
 
 ## Part 2: Configure the Azure Migrate appliance
 
-1. From the host VM, open `https://migdem-am:44368/`.
+1. From `AzLocal-Host`, open `https://AzLocal-am:44368/`.
 2. Confirm the appliance landing page is available.
 
    ![Open the Azure Migrate appliance.](images/24-amappliance.png)
@@ -85,7 +99,7 @@ Configure the Azure Migrate project and appliance, register the Hyper-V source, 
 ## Part 3: Configure source discovery
 
 1. In the appliance, open the source discovery configuration.
-2. Add the Hyper-V host details for the nested environment.
+2. For this evaluation, add `AzLocal-node` (`10.10.1.10`), the Azure Local node that actually hosts the workload VMs. Do not select `AzLocal-Host`, which hosts only the lab underlay, domain controller, node, and appliance. The portal's **Hyper-V** label refers to the virtualization layer used by Azure Local; it does not establish product support.
 3. Add the Windows, SQL, and Linux credentials required for discovery. Use the lab credential flow and keep passwords out of notes and source control.
 
    ![Open the appliance migration configuration.](images/42-amportalmsi.png)
@@ -110,7 +124,7 @@ Configure the Azure Migrate project and appliance, register the Hyper-V source, 
 
    ![Copy the administrator password to the secure clipboard flow.](images/50-amportaladminpwclipboard.png)
 
-5. Add and validate the Windows credentials used to discover the Hyper-V workloads.
+5. Add and validate the Azure Local node administrator credentials used to discover `AzLocal-SQL`, `AzLocal-SQL2`, and `AzLocal-pgsql`.
 
    ![Configure Windows credentials.](images/51-amappliancewindowscred.png)
 
@@ -193,7 +207,7 @@ Configure the Azure Migrate project and appliance, register the Hyper-V source, 
 
    ![Open the downloaded provider package.](images/77-hypervopenasr.png)
 
-6. Install and register the Hyper-V migration provider on the host when the demo requires replication.
+6. Stop here for this Azure Local evaluation. The historical screenshots below illustrate provider registration on supported Windows Server Hyper-V sources only. Installing the provider on `AzLocal-Host` would target the wrong virtualization layer; installing it on `AzLocal-node` requires explicit Azure Local source support.
 
    ![Install the Hyper-V migration provider.](images/78-hypervmigrateinstall.png)
 
@@ -212,17 +226,17 @@ Configure the Azure Migrate project and appliance, register the Hyper-V source, 
 ## Completion checklist
 
 - The appliance is registered to the correct Azure Migrate project.
-- Hyper-V discovery is validated.
-- `migdem-iis`, `migdem-sql`, and `migdem-ubuntu` appear as discovered machines.
+- Any evaluation discovery results and support limitations are recorded.
+- If discovery succeeds, `AzLocal-SQL`, `AzLocal-SQL2`, and `AzLocal-pgsql` appear as discovered machines.
 - An assessment has been created and its results are recorded.
 - Migration resources and credentials are configured when the migration portion of the demo is being shown.
 
 ## Troubleshooting
 
-- **The appliance page is unreachable:** Confirm `migdem-am` is running, the host can resolve its name, and the appliance port `44368` is accessible.
+- **The appliance page is unreachable:** Confirm `AzLocal-am` is running, `AzLocal-Host` can resolve its name, and the appliance port `44368` is accessible.
 - **Registration fails:** Verify the project, subscription, tenant, and registration key are from the same environment.
-- **Discovery returns no machines:** Recheck Hyper-V credentials, host connectivity, firewall rules, and the appliance validation status.
+- **Discovery returns no machines:** Confirm the source is `AzLocal-node`, not `AzLocal-Host`; check credentials, connectivity, firewall rules, validation status, and the documented Azure Local source support limitation.
 - **Assessment data is incomplete:** Leave discovery running long enough to collect performance data, then refresh the project.
-- **Provider installation fails:** Confirm the host has internet access, adequate permissions, and that the downloaded provider matches the migration workflow.
+- **Provider installation is requested:** Verify the current Microsoft source support matrix before proceeding. This lab does not claim support for installing the Hyper-V replication provider on Azure Local.
 
 Continue with [Lab 04 - Migrate SQL Server with Azure Database Migration Service](04-sql-database-migration.md).

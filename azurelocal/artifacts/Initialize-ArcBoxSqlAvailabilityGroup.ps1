@@ -1,8 +1,8 @@
 #Requires -Version 5.1
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory = $true)][ValidatePattern('^[A-Za-z0-9-]{1,15}$')][string]$PrimaryVmName,
-    [Parameter(Mandatory = $true)][ValidatePattern('^[A-Za-z0-9-]{1,15}$')][string]$SecondaryVmName,
+    [Parameter(Mandatory = $true)][ValidatePattern('^[A-Za-z0-9-]{1,14}$')][string]$PrimaryVmName,
+    [Parameter(Mandatory = $true)][ValidatePattern('^[A-Za-z0-9-]{1,14}$')][string]$SecondaryVmName,
     [Parameter(Mandatory = $true)][ipaddress]$PrimaryIPAddress,
     [Parameter(Mandatory = $true)][ipaddress]$SecondaryIPAddress,
     [Parameter(Mandatory = $true)][pscredential]$Credential,

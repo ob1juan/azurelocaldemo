@@ -1,7 +1,7 @@
 [CmdletBinding(SupportsShouldProcess)]
 param(
     [Parameter(Mandatory = $true)]
-    [string] $ResourceGroupName = 'MigrationDemo',
+    [string] $ResourceGroupName = 'AzureLocal',
 
     [string] $Subscription,
 

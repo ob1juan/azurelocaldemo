@@ -1,12 +1,13 @@
 # Lab 02: Login to Host VM
 
-Connect to the deployed Azure client VM through Azure Bastion, confirm that the Hyper-V host bootstrap has completed, and verify that the nested demo environment is progressing.
+Connect to the Azure evaluation VM through Bastion and verify the actual Azure Local cluster and
+its Windows/Linux workloads. The outer VM is only the nested-virtualization underlay.
 
 ## Outcomes
 
 - Connect to the Windows host VM without exposing RDP to the public internet.
-- Confirm the host is acting as the nested Hyper-V environment.
-- Check the deployment status report and identify the nested workloads.
+- Confirm the Azure Local OS node and cloud-deployed cluster are healthy.
+- Verify application VMs are inside Azure Local, not beside it on the outer host.
 
 ## Prerequisites
 
@@ -31,49 +32,65 @@ Connect to the deployed Azure client VM through Azure Bastion, confirm that the 
 
 ## Part 2: Confirm the host bootstrap
 
-1. On the host desktop, locate the migration demo shortcuts and tools.
-2. Open the deployment status report or select the **Refresh Azure Deployment Status** shortcut.
+1. On the host desktop, open **Azure Local logs**.
+2. Read `DeploymentStatus.json` in `C:\AzureLocal\Logs`. Initialization runs as SYSTEM and does not
+   require an interactive session.
 
    ![Open the deployment status report on the host.](images/22-deploymentstatus.png)
 
-3. Confirm that the Hyper-V feature and virtual switch setup completed.
-4. Confirm that **Hyper-V to Azure vWAN VPN** is complete. This step configures Ubuntu as the IKEv2/IPsec endpoint and installs the persistent Azure VNet route on the nested Windows workload.
-5. Confirm that the nested workload provisioning has started or completed:
-   - `migdem-iis`
-   - `migdem-sql`
-   - `migdem-ubuntu`
-   - `migdem-am` for the Azure Migrate appliance
+3. Confirm cloud **Validate** and **Deploy** complete for `AzLocal-cl` in East US.
+4. Require the final worker state **Succeeded**, then inspect `Health.json`. The gate verifies real
+   node/storage/resource-bridge health, guest placement, names, replication, applications, Arc, and VPN.
+5. Expect these outer guests: `AzLocal-dc`, `AzLocal-node`, and `AzLocal-am`. The application guests
+   `AzLocal-SQL`, `AzLocal-SQL2`, and `AzLocal-pgsql` belong to **AzLocal-node**.
 
    ![Confirm Hyper-V is available on the host.](images/23-hyper-v.png)
 
-6. If the report shows in-progress components, select **Refresh** and allow the automation to continue. Do not repeatedly restart the host while bootstrap scripts are running.
+6. If the worker is still running, allow it to continue. Do not repeatedly restart it. The existing
+   18:00 Central auto-stop remains enabled and is not extended by deployment.
 
 ## Part 3: Validate the host environment
 
-1. Open **Hyper-V Manager** and confirm that the nested VMs are present.
+1. On the outer VM, open PowerShell as administrator and run
+   `C:\AzureLocal\Scripts\Test-AzureLocalDeployment.ps1`. Every check must pass.
 2. Confirm that the host can resolve the nested VM names.
-3. Confirm that the nested VMs are starting or running.
-4. Use the generated desktop shortcuts to test the demo application endpoints after the status report shows the relevant components as complete.
+3. Use `C:\AzureLocal\Scripts\Connect-AzureLocalVm.ps1 -Target Node -Command 'Get-VM'` to inspect
+   the workload VMs on Azure Local.
+4. Open `https://AzLocal-SQL/` and `https://AzLocal-pgsql/` from the outer VM. The lab CA is trusted there.
 5. From the host, verify the Ubuntu `azure-vwan` strongSwan connection reports **ESTABLISHED** and that the SQL VM route for `10.16.0.0/16` uses `10.10.1.102` as its next hop.
 6. Leave the host session open or record the host VM and resource group names for the Azure Migrate setup.
 
 ## Expected environment
 
-The host VM is the Azure client VM running nested Hyper-V. The nested workloads represent the source environment for the migration demo:
+The Azure VM hosts management guests and the real Azure Local node. Native clustered application
+VMs are individually Arc-enabled as servers; they are not Arc-managed Azure Local VM lifecycle resources.
 
 | VM | Workload |
 | --- | --- |
-| `migdem-iis` | Windows/IIS storefront |
-| `migdem-sql` | Windows/SQL Server workload |
-| `migdem-ubuntu` | Ubuntu/Java/Tomcat storefront and PostgreSQL workload |
-| `migdem-am` | Azure Migrate appliance |
+| `AzLocal-node` | Azure Local OS, single-node cluster, CSV, resource bridge |
+| `AzLocal-dc` | AD/DNS outside the cluster |
+| `AzLocal-SQL` | IIS storefront and SQL primary, hosted on Azure Local |
+| `AzLocal-SQL2` | SQL synchronous secondary, hosted on Azure Local |
+| `AzLocal-pgsql` | Java/Tomcat, PostgreSQL, Apache, VPN, hosted on Azure Local |
+| `AzLocal-am` | Azure Migrate appliance outside the cluster |
+
+Use the provisioned Key Vault password, not the public evaluation images' factory password:
+
+```powershell
+C:\AzureLocal\Scripts\Connect-AzureLocalVm.ps1 -Target Windows
+C:\AzureLocal\Scripts\Connect-AzureLocalVm.ps1 -Target SQL2 -Command 'Get-Service MSSQLSERVER'
+C:\AzureLocal\Scripts\Connect-AzureLocalVm.ps1 -Target Linux -Command 'sudo ipsec status azure-vwan'
+```
 
 ## Troubleshooting
 
 - **Bastion cannot connect:** Verify the VM is running, the Bastion deployment succeeded, and the correct subscription and directory are selected.
 - **Credentials fail:** Retrieve the current generated credential from Key Vault or the lab credential flow. Do not reset the password unless the lab owner directs you to do so.
-- **Nested VMs are missing:** Refresh the deployment status report, check the bootstrap status, and allow the host automation time to finish.
-- **A nested VM is stopped:** Start it from Hyper-V Manager only after confirming that the provisioning step has completed.
-- **The vWAN tunnel is down:** Confirm Ubuntu owns `10.10.1.102`, the Azure VPN gateway is provisioned, and UDP 500/4500 is allowed to the host VPN public IP. Then force-rerun the **Hyper-V to Azure vWAN VPN** component as described in the deployment status report.
+- **Workload VMs are missing:** Inspect Azure Local, not just the outer host. Workloads start only after cloud cluster deployment succeeds.
+- **Initialization failed:** Read `C:\AzureLocal\Logs\Initialize-AzureLocal.log` and the failed Azure
+  deployment. Correct the cause before rerunning `C:\AzureLocal\Scripts\Initialize-AzureLocal.ps1`.
+  Do not start a second worker while its scheduled task is running.
+- **The vWAN tunnel is down:** Confirm Ubuntu owns `10.10.1.102`, the gateway is provisioned,
+  and UDP 500/4500 maps from the outer host to Ubuntu. Use the networking guide's diagnostics.
 
 Continue with [Lab 03 - Azure Migrate Setup](03-azure-migrate-setup.md).

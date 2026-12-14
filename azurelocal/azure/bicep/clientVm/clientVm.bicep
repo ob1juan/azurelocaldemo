@@ -1,4 +1,5 @@
 @description('The name of your Virtual Machine')
+@maxLength(14)
 param vmName string = '${namingPrefix}-Host'
 
 @description('Username for the Virtual Machine')
@@ -20,8 +21,8 @@ param location string = resourceGroup().location
 param subnetId string
 
 @maxLength(7)
-@description('The naming prefix for the nested virtual machines. Example: MigDem-Win2k19')
-param namingPrefix string = 'MigDem'
+@description('The Azure Local lab naming prefix. Server names must be shorter than 15 characters.')
+param namingPrefix string = 'AzLocal'
 
 @description('Choice to deploy Bastion to connect to the client VM')
 param deployBastion bool = false
@@ -152,7 +153,7 @@ resource vmDisk 'Microsoft.Compute/disks@2024-03-02' = {
     creationData: {
       createOption: 'Empty'
     }
-    diskSizeGB: 256
+    diskSizeGB: 1024
     burstingEnabled: false
     diskMBpsReadWrite: 200
     diskIOPSReadWrite: 5000
@@ -168,7 +169,7 @@ resource vm 'Microsoft.Compute/virtualMachines@2024-07-01' = {
   }
   properties: {
     hardwareProfile: {
-      vmSize: 'Standard_E4s_v7'
+      vmSize: 'Standard_E16s_v5'
     }
     storageProfile: {
       osDisk: {

@@ -1,6 +1,6 @@
 [CmdletBinding(SupportsShouldProcess, DefaultParameterSetName = 'DeleteResourceGroup')]
 param(
-    [string] $ResourceGroupName = 'MigrationDemo',
+    [string] $ResourceGroupName = 'AzureLocal',
 
     [Parameter(Mandatory = $true, ParameterSetName = 'PurgeSubscription')]
     [switch] $PurgeOnly,
@@ -8,7 +8,7 @@ param(
     # Subscription id or name to target. Defaults to the logged-in account's active subscription when empty.
     [string] $Subscription,
 
-    [string] $PimJustification = 'Activate Owner to remove migration demo resources',
+    [string] $PimJustification = 'Activate Owner to remove Azure Local lab resources',
 
     [switch] $AllowActiveDeploymentRemoval,
 
@@ -84,7 +84,7 @@ function Invoke-AzCommand {
 
 Import-Module (Join-Path $PSScriptRoot 'PimOwnerPreflight.psm1') -ErrorAction Stop
 
-function Get-MigrationDemoResources {
+function Get-AzureLocalResources {
     @(Invoke-AzJson -Arguments @(
         'resource', 'list',
         '--resource-group', $ResourceGroupName,
@@ -145,7 +145,7 @@ function Get-DeletePriority {
     }
 }
 
-function Remove-MigrationDemoLocks {
+function Remove-AzureLocalLocks {
     [CmdletBinding(SupportsShouldProcess)]
     param()
 
@@ -274,7 +274,7 @@ function Confirm-DestructiveResourceAction {
     )
 }
 
-function Remove-MigrationDemoKeyVaults {
+function Remove-AzureLocalKeyVaults {
     [CmdletBinding(SupportsShouldProcess)]
     param([object[]] $KeyVaults)
 
@@ -361,7 +361,7 @@ function Remove-DeletedKeyVaults {
 }
 
 function Get-RecoveryServicesVaults {
-    @(Get-MigrationDemoResources |
+    @(Get-AzureLocalResources |
         Where-Object { $_.type -eq 'Microsoft.RecoveryServices/vaults' })
 }
 
@@ -511,7 +511,7 @@ function Remove-AzureMigrateChildResources {
     [CmdletBinding(SupportsShouldProcess)]
     param()
 
-    $resources = Get-MigrationDemoResources |
+    $resources = Get-AzureLocalResources |
         Where-Object { Test-AzureMigrateChildResource -Resource $_ } |
         Sort-Object @{ Expression = { Get-DeletePriority -Resource $_ }; Ascending = $true },
                     @{ Expression = { Get-ResourceDepth -Resource $_ }; Descending = $true }
@@ -631,7 +631,7 @@ if (-not $resourceGroupExists) {
 
 Write-Host "Preparing to delete resource group '$ResourceGroupName'"
 $keyVaultPurgeTargets = Get-KeyVaultPurgeTargets
-$storageAccounts = @(Get-MigrationDemoResources | Where-Object { $_.type -eq 'Microsoft.Storage/storageAccounts' })
+$storageAccounts = @(Get-AzureLocalResources | Where-Object { $_.type -eq 'Microsoft.Storage/storageAccounts' })
 $recoveryServicesVaults = Get-RecoveryServicesVaults
 $deletedRecoveryServicesVaults = @(Get-DeletedRecoveryServicesVaults)
 $allRecoveryServicesVaults = @($recoveryServicesVaults) + @($deletedRecoveryServicesVaults)
@@ -642,7 +642,7 @@ if (-not (Confirm-DestructiveResourceAction -Description "Permanently remove eve
     return
 }
 
-Remove-MigrationDemoLocks
+Remove-AzureLocalLocks
 
 foreach ($vault in $recoveryServicesVaults) {
     Disable-RecoveryServicesSoftDelete -Vault $vault
@@ -657,11 +657,11 @@ foreach ($vault in $deletedRecoveryServicesVaults) {
     Write-Host "Leaving soft-deleted Recovery Services vault '$($vault.Name)' to auto-purge at $($vault.PurgeAt)"
 }
 
-Remove-MigrationDemoKeyVaults -KeyVaults $keyVaultPurgeTargets
+Remove-AzureLocalKeyVaults -KeyVaults $keyVaultPurgeTargets
 Wait-KeyVaultPurgeTargets -Vaults $keyVaultPurgeTargets
 $keyVaultPurgeTargets = @(Get-KeyVaultPurgeTargets -DeletedOnly)
 Remove-DeletedKeyVaults -KeyVaults $keyVaultPurgeTargets
-Remove-MigrationDemoLocks
+Remove-AzureLocalLocks
 
 if ($PSCmdlet.ShouldProcess($ResourceGroupName, 'az group delete')) {
     Write-Host "Deleting resource group '$ResourceGroupName'"

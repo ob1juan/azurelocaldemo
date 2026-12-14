@@ -2,7 +2,7 @@
 param tenantId string = tenant().tenantId
 
 @description('Length for generated passwords that are stored in Key Vault')
-@minValue(12)
+@minValue(14)
 param passwordLength int = 16
 
 @description('Administrator login for the managed Azure SQL and PostgreSQL demo databases.')
@@ -23,7 +23,6 @@ param rdpPort string = '3389'
 @description('SQL Server edition to deploy. Valid values are: \'Developer\', \'Standard\', \'Enterprise\'')
 @allowed([
   'Developer'
-  'Standard'
   'Enterprise'
 ])
 param sqlServerEdition string = 'Developer'
@@ -34,7 +33,7 @@ param githubAccount string = 'ob1juan'
 @description('Target GitHub repository name (under githubAccount)')
 param githubRepo string = 'azurelocaldemo'
 
-@description('Path inside the repo to the migration demo root (no leading slash, trailing slash required)')
+@description('Path inside the repo to the Azure Local lab root (no leading slash, trailing slash required)')
 param githubRepoPath string = 'azurelocal/'
 
 @description('Target GitHub branch')
@@ -54,8 +53,32 @@ param bastionSku string = 'Basic'
 @description('Seed suffix used for deterministic generated credentials')
 param guid string = substring(uniqueString(resourceGroup().id), 0, 4)
 
-@description('Azure region for the migration demo resources. Azure Migrate must be deployed in a supported region.')
+@description('Azure region for the lab compute, networking, and workload storage.')
 param location string = 'centralus'
+
+@description('Supported Azure Local registration region. This does not change the location of lab compute or workload storage.')
+@allowed([
+  'australiaeast'
+  'southcentralus'
+  'eastus'
+  'uksouth'
+  'ukwest'
+  'germanywestcentral'
+  'westeurope'
+  'southeastasia'
+  'canadacentral'
+  'japaneast'
+  'centralindia'
+])
+param azureLocalRegion string = 'eastus'
+
+@description('Run Azure Local bootstrap. Disable only to stage or repair Azure infrastructure; infrastructure-only deployment is not a completed lab.')
+param bootstrapEnabled bool = true
+
+@description('Tenant-specific object ID of the Microsoft.AzureStackHCI Resource Provider enterprise application (application ID 1412d89f-b8a8-4111-b4fd-e82905cbd85d). The deployment wrapper resolves this automatically.')
+@minLength(36)
+@maxLength(36)
+param hciResourceProviderObjectId string
 
 @description('Use this parameter to enable or disable debug mode for the automation scripts on the client VM, effectively configuring PowerShell ErrorActionPreference to Break. Intended for use when troubleshooting automation scripts. Default is false.')
 param debugEnabled bool = false
@@ -64,13 +87,14 @@ param debugEnabled bool = false
 param natGatewayName string = '${namingPrefix}-NatGateway'
 
 @maxLength(7)
-@description('The naming prefix for the nested virtual machines and all Azure resources deployed. The maximum length for the naming prefix is 7 characters, example: `MigDem-Win2k19`')
-param namingPrefix string = 'MigDem'
+@minLength(1)
+@description('One to seven alphanumeric characters, starting with a letter. All lab Windows and Linux server names remain shorter than 15 characters.')
+param namingPrefix string = 'AzLocal'
 
 @minLength(3)
 @maxLength(24)
 @description('Azure Migrate project resource name. Azure Migrate allows only letters, numbers, and hyphens, so the default uses `Migration-Test` as the resource-safe form of `Migration Test`.')
-param migrateProjectName string = 'Migration-Test'
+param migrateProjectName string = 'AzureLocal-Test'
 
 param autoShutdownEnabled bool = true
 param autoShutdownTime string = '1800' // The time for auto-shutdown in HHmm format (24-hour clock)
@@ -358,7 +382,7 @@ module arcOnboardingSubRoleAssignment 'clientVm/arcOnboardingSubRoleAssignment.b
   }
 }
 
-module clientVmBootstrapDeployment 'clientVm/clientVmBootstrap.bicep' = {
+module clientVmBootstrapDeployment 'clientVm/clientVmBootstrap.bicep' = if (bootstrapEnabled) {
   name: 'clientVmBootstrapDeployment'
   dependsOn: [
     arcOnboardingSubRoleAssignment
@@ -390,6 +414,8 @@ module clientVmBootstrapDeployment 'clientVm/clientVmBootstrap.bicep' = {
     autoShutdownEnabled: autoShutdownEnabled
     autoShutdownTimezone: autoShutdownTimezone
     sqlServerEdition: sqlServerEdition
+    azureLocalRegion: azureLocalRegion
+    hciResourceProviderObjectId: hciResourceProviderObjectId
   }
 }
 
@@ -410,3 +436,7 @@ output virtualHubFirewallId string = virtualWanDeployment.outputs.firewallId
 output virtualWanVpnGatewayId string = virtualWanDeployment.outputs.vpnGatewayId
 output virtualWanVpnGatewayPublicIp string = virtualWanDeployment.outputs.vpnGatewayPublicIp
 output hyperVSitePublicIp string = clientVmDeployment.outputs.publicIP
+output azureLocalSitePublicIp string = clientVmDeployment.outputs.publicIP
+output azureLocalNodeName string = '${namingPrefix}-node'
+output azureLocalClusterName string = '${namingPrefix}-cl'
+output azureLocalRegistrationRegion string = azureLocalRegion

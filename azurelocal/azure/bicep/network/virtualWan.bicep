@@ -29,8 +29,8 @@ var virtualHubName = '${namingPrefix}-vHub'
 var firewallPolicyName = '${namingPrefix}-vHub-FirewallPolicy'
 var firewallName = '${namingPrefix}-vHub-Firewall'
 var vpnGatewayName = '${namingPrefix}-vHub-VpnGateway'
-var vpnSiteName = '${namingPrefix}-HyperV-Site'
-var vpnSiteLinkName = '${namingPrefix}-HyperV-Link'
+var vpnSiteName = '${namingPrefix}-AzureLocal-Site'
+var vpnSiteLinkName = '${namingPrefix}-AzureLocal-Link'
 
 resource virtualWan 'Microsoft.Network/virtualWans@2024-05-01' = {
   name: virtualWanName
@@ -93,7 +93,7 @@ resource firewallRuleCollectionGroup 'Microsoft.Network/firewallPolicies/ruleCol
     priority: 100
     ruleCollections: [
       {
-        name: 'AllowHyperVAndAzure'
+        name: 'AllowAzureLocalAndAzure'
         priority: 100
         ruleCollectionType: 'FirewallPolicyFilterRuleCollection'
         action: {
@@ -101,7 +101,7 @@ resource firewallRuleCollectionGroup 'Microsoft.Network/firewallPolicies/ruleCol
         }
         rules: [
           {
-            name: 'AzureToHyperV'
+            name: 'AzureToAzureLocal'
             ruleType: 'NetworkRule'
             sourceAddresses: [
               azureVnetAddressPrefix
@@ -117,7 +117,7 @@ resource firewallRuleCollectionGroup 'Microsoft.Network/firewallPolicies/ruleCol
             ]
           }
           {
-            name: 'HyperVToAzure'
+            name: 'AzureLocalToAzure'
             ruleType: 'NetworkRule'
             sourceAddresses: [
               hyperVNetworkAddressPrefix
@@ -227,7 +227,7 @@ resource vpnSite 'Microsoft.Network/vpnSites@2024-05-01' = {
 
 resource vpnConnection 'Microsoft.Network/vpnGateways/vpnConnections@2024-05-01' = {
   parent: vpnGateway
-  name: '${namingPrefix}-HyperV-Connection'
+  name: '${namingPrefix}-AzureLocal-Connection'
   properties: {
     enableInternetSecurity: false
     remoteVpnSite: {

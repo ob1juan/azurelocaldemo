@@ -1,27 +1,41 @@
-# Azure Virtual WAN and Hyper-V private networking
+# Azure Virtual WAN and Azure Local private networking
 
-The migration demo connects its simulated on-premises Hyper-V network to Azure through a secured Azure Virtual WAN hub.
+The Azure Local evaluation lab connects application VMs on its real single-node cluster to Azure
+through a secured Virtual WAN hub. The outer Azure VM provides only the evaluation underlay,
+NAT, and access to management services.
 
 ## Address plan
 
 | Network | Prefix | Purpose |
 | --- | --- | --- |
-| Azure migration-demo VNet | `10.16.0.0/16` | Azure host VM, Bastion, and private endpoints |
+| Azure Local lab VNet | `10.16.0.0/16` | Azure host VM, Bastion, and private endpoints |
 | Azure Virtual WAN hub | `10.20.0.0/23` | Managed virtual hub infrastructure |
-| Hyper-V internal network | `10.10.1.0/24` | Nested SQL, Ubuntu, and appliance VMs |
-| Ubuntu VPN endpoint | `10.10.1.102` | Hyper-V next hop and strongSwan endpoint |
+| Azure Local lab network | `10.10.1.0/24` | Cluster, workload VMs, and management guests |
+| AD/DNS VM | `10.10.1.4` | `azurelocal.lab`; forwards external queries through the underlay |
+| Azure Local node | `10.10.1.10` | Two teamed management/compute uplinks |
+| Infrastructure pool | `10.10.1.50`-`10.10.1.79` | Azure Local/Arc infrastructure; outside DHCP |
+| SQL primary / secondary | `10.10.1.101` / `10.10.1.103` | Cluster-hosted Windows workloads |
+| Ubuntu VPN endpoint | `10.10.1.102` | Cluster-hosted PostgreSQL and strongSwan endpoint |
+| Migrate appliance | `10.10.1.104` | Management VM on the underlay |
+
+DHCP uses `.100`-`.199`, with MAC reservations for the application VMs. The single-server Azure
+Local configuration has one management/compute Network ATC intent across `Port1` and `Port2`,
+no storage network intent, and no cloud witness. Do not copy two-node LocalBox storage-network
+settings into this deployment.
 
 The prefixes must not overlap. Change `virtualHubAddressPrefix` at deployment time if `10.20.0.0/23` conflicts with another connected network.
 
 ## Traffic flow
 
-1. The nested Windows workload sends `10.16.0.0/16` traffic to `10.10.1.102` through a persistent guest route.
+1. The Azure Local Windows workloads send `10.16.0.0/16` traffic to `10.10.1.102` through persistent guest routes.
 2. Ubuntu forwards the packet into an IKEv2/IPsec tunnel terminated by the Azure Virtual WAN VPN gateway.
-3. The Windows Hyper-V host translates the outer IKE/IPsec NAT-T traffic and exposes UDP 500/4500 through its dedicated public IP.
+3. The outer evaluation VM translates IKE/IPsec NAT-T traffic and exposes UDP 500/4500 through its dedicated public IP.
 4. The Virtual WAN hub learns `10.10.1.0/24` from the VPN site and advertises it to the connected Azure VNet.
 5. Virtual hub routing intent sends private branch-to-VNet traffic through Azure Firewall Standard. The firewall policy allows only the two configured private prefixes in either direction.
 
-The Azure VNet does not need a user-defined route table for the Hyper-V prefix. Routing intent manages the hub connection's route-table association and propagation, so the deployment deliberately leaves those optional connection fields empty. The Azure VM NIC has IP forwarding enabled for the nested endpoint scenario.
+The Azure VNet does not need a user-defined route table for the lab prefix. Routing intent manages
+the hub connection's route-table association and propagation. The Azure VM NIC has IP forwarding
+enabled for the nested endpoint scenario. Management/bootstrap traffic also uses the underlay NAT.
 
 The host VM's static instance-level public IP is both the configured VPN-site address and the outbound address for IKEv2/IPsec. The host subnet therefore does not use an Azure NAT Gateway. Attaching a subnet NAT Gateway would change the tunnel's outbound source while inbound UDP 500/4500 still targets the VM public IP, causing asymmetric VPN traffic.
 
@@ -29,7 +43,7 @@ The host VM's static instance-level public IP is both the configured VPN-site ad
 
 Azure Virtual WAN site-to-site VPN supports IKEv1/IKEv2 IPsec, not OpenVPN. The Ubuntu VM therefore uses strongSwan with IKEv2, AES-256, SHA-256, DH group 14, and PFS group 14 for the actual site-to-site tunnel.
 
-The deployment also installs and enables the OpenVPN service on Ubuntu so it is available for optional lab extensions. OpenVPN is not used as the transport to Azure Virtual WAN. Using OpenVPN as the Azure-facing protocol would require a separate Virtual WAN point-to-site design and would not advertise the Hyper-V subnet as a site-to-site branch.
+OpenVPN remains installed for optional exercises; it is not the Virtual WAN site-to-site transport.
 
 ## Provisioned Azure resources
 
@@ -40,29 +54,37 @@ The deployment also installs and enables the OpenVPN service on Ubuntu so it is 
 - Virtual hub private-traffic routing intent
 - Virtual WAN VPN gateway
 - VPN site and IKEv2/IPsec connection for `10.10.1.0/24`
-- Hub connection to the migration-demo Azure VNet
-- Dedicated public IP, symmetric instance-level egress, and NSG rules for the Hyper-V host VPN endpoint
+- Hub connection to the Azure Local lab VNet
+- Dedicated public IP, symmetric instance-level egress, and NSG rules for the evaluation host VPN endpoint
 
 ## Secrets
 
-The template automatically derives a stable, deployment-specific key from Azure-generated random key material, so the deployment form does not request a VPN shared key. Bootstrap stores the value in Key Vault as `vwanVpnSharedKey` and saves it to `Virtual WAN VPN Shared Key.txt` on the Hyper-V host's shared desktop. The host retrieves the Key Vault secret while configuring Ubuntu and transfers it through the existing SSH session in a temporary mode-600 file.
+Bootstrap stores the generated VPN key in the private management Key Vault as `vwanVpnSharedKey`.
+The worker retrieves it using the outer VM's managed identity and transfers it over SSH in a
+temporary mode-600 file, which the VPN configuration script removes. No desktop secret copy is created.
 
-Do not put the pre-shared key in documentation, logs, or source control. Delete the desktop copy when it is no longer needed.
+Do not put the pre-shared key in documentation, logs, or source control.
 
 ## Validation
 
-On the Hyper-V host, open the deployment status report and confirm **Hyper-V to Azure vWAN VPN** is complete. The integration tests additionally verify that:
+On the outer host, run:
 
-- the Virtual WAN, hub, firewall, VPN gateway, site, and connection exist;
-- the generated shared key exists in Key Vault and matches the host desktop copy;
-- the firewall is Standard, private routing intent is present, and the host subnet has no NAT Gateway override;
-- UDP 500/4500 map to the reserved Ubuntu endpoint and Linux forwarding is enabled;
-- strongSwan reports the `azure-vwan` connection as established;
-- OpenVPN is enabled for optional use; and
-- the nested SQL VM has a persistent route to the Azure VNet through Ubuntu.
+```powershell
+C:\AzureLocal\Scripts\Test-AzureLocalDeployment.ps1
+C:\AzureLocal\Scripts\Connect-AzureLocalVm.ps1 -Target Linux -Command 'sudo ipsec status azure-vwan'
+C:\AzureLocal\Scripts\Connect-AzureLocalVm.ps1 -Target Windows -Command 'Get-NetRoute -DestinationPrefix 10.16.0.0/16'
+```
 
-If the tunnel is down, verify that Ubuntu still owns `10.10.1.102`, UDP 500 and 4500 are allowed to the host VPN public IP, the Hyper-V NAT mappings target `10.10.1.102`, and the Azure VPN gateway has completed provisioning. Force-rerun the **Hyper-V to Azure vWAN VPN** component after correcting the issue.
+The deployment refuses success unless strongSwan reports `ESTABLISHED`. Also confirm the secured
+hub, VPN connection, firewall, routing intent, UDP NAT mappings, Linux forwarding, and Windows
+routes in the Azure portal and guest outputs.
+
+If the tunnel is down, check that Ubuntu owns `10.10.1.102`, the Azure gateway has finished
+provisioning, and inbound UDP 500/4500 reaches the host public IP and maps to Ubuntu. Inspect
+`C:\AzureLocal\Logs\Initialize-AzureLocal.log`; rerun initialization only after correcting the
+failure and confirming no previous initialization task is still running.
 
 ## Cost
 
-Azure Firewall, the Virtual WAN hub, and the Virtual WAN VPN gateway accrue hourly charges even when little traffic crosses the lab. Delete the demo resource group when the exercise is complete.
+Azure Firewall, the virtual hub, and the VPN gateway accrue charges even after the 18:00 Central
+compute shutdown. Delete the `AzureLocal` lab resource group when finished; leave other groups alone.

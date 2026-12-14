@@ -2,7 +2,7 @@
 
 <#
 .SYNOPSIS
-Deploys the Azure Sessions migration demo from the command line.
+Deploys the single-node Azure Local evaluation lab from the command line.
 
 .DESCRIPTION
 Checks and activates PIM Owner access, creates or updates the resource group and policy exemptions,
@@ -16,7 +16,7 @@ Subscription name or ID. The active Azure CLI subscription is used when omitted.
 Resource group to prepare and use for the deployment.
 
 .PARAMETER Location
-Azure region for the resource group and migration demo resources.
+Azure region for the resource group, compute, networking, and workload storage.
 
 .PARAMETER ValidateOnly
 Prepare the resource group, then validate the ARM template without deploying its resources.
@@ -32,22 +32,22 @@ GitHubRepoPath separately control where VM bootstrap artifacts are downloaded fr
 Create applicable policy exemptions while preparing the resource group.
 
 .PARAMETER SetResourceGroupTags
-Apply the resource group tags used by the migration demo.
+Apply the resource group tags used by the Azure Local lab.
 
 .NOTES
 Boolean options follow ARM defaults. Set a boolean to false with PowerShell's colon syntax, for
 example: -DeployBastion:$false -UseAzureSqlFreeLimit:$false.
 
 .EXAMPLE
-./Deploy-MigrationDemo.ps1 -Subscription '<subscription-id>' -ResourceGroupName MigrationDemo
+./Deploy-AzureLocal.ps1 -Subscription '<subscription-id>' -ResourceGroupName AzureLocal
 
 .EXAMPLE
-./Deploy-MigrationDemo.ps1 -Subscription '<subscription-id>' `
-    -NamingPrefix Demo01 -MigrateProjectName Migration-Demo01 `
+./Deploy-AzureLocal.ps1 -Subscription '<subscription-id>' `
+    -NamingPrefix AzLab01 -MigrateProjectName AzureLocal-Test `
     -BastionSku Standard -SqlServerEdition Developer -AutoShutdownTime 2000
 
 .EXAMPLE
-./Deploy-MigrationDemo.ps1 -Subscription '<subscription-id>' -ValidateOnly `
+./Deploy-AzureLocal.ps1 -Subscription '<subscription-id>' -ValidateOnly `
     -DeployBastion:$false -UseAzureSqlFreeLimit:$false
 #>
 [CmdletBinding()]
@@ -56,7 +56,7 @@ param(
 
     [Parameter(Mandatory = $false)]
     [ValidateNotNullOrEmpty()]
-    [string] $ResourceGroupName = 'MigrationDemo',
+    [string] $ResourceGroupName = 'AzureLocal',
 
     [ValidateNotNullOrEmpty()]
     [string] $Location = 'centralus',
@@ -66,7 +66,13 @@ param(
     [ValidateNotNullOrEmpty()]
     [string] $TemplateUri = 'https://raw.githubusercontent.com/ob1juan/azurelocaldemo/main/azurelocal/azure/ARM/azuredeploy.json',
 
-    [string] $PimJustification = 'Activate Owner to deploy the migration demo',
+    [string] $PimJustification = 'Activate Owner to deploy the Azure Local lab',
+
+    [ValidateSet('australiaeast', 'southcentralus', 'eastus', 'uksouth', 'ukwest', 'germanywestcentral', 'westeurope', 'southeastasia', 'canadacentral', 'japaneast', 'centralindia')]
+    [string] $AzureLocalRegion = 'eastus',
+
+    [ValidatePattern('^[0-9a-fA-F-]{36}$')]
+    [string] $HciResourceProviderObjectId,
 
     [bool] $SetPolicyExemptions = $true,
 
@@ -78,7 +84,7 @@ param(
 
     [string] $TenantId,
 
-    [ValidateRange(12, 128)]
+    [ValidateRange(14, 128)]
     [int] $PasswordLength = 16,
 
     [ValidateNotNullOrEmpty()]
@@ -94,7 +100,7 @@ param(
     [ValidateRange(1, 65535)]
     [int] $RdpPort = 3389,
 
-    [ValidateSet('Developer', 'Standard', 'Enterprise')]
+    [ValidateSet('Developer', 'Enterprise')]
     [string] $SqlServerEdition = 'Developer',
 
     [ValidateNotNullOrEmpty()]
@@ -121,11 +127,12 @@ param(
     [string] $NatGatewayName,
 
     [ValidateLength(1, 7)]
-    [string] $NamingPrefix = 'MigDem',
+    [ValidatePattern('^[A-Za-z][A-Za-z0-9]{0,6}$')]
+    [string] $NamingPrefix = 'AzLocal',
 
     [ValidateLength(3, 24)]
     [ValidatePattern('^[A-Za-z0-9-]+$')]
-    [string] $MigrateProjectName = 'Migration-Test',
+    [string] $MigrateProjectName = 'AzureLocal-Test',
 
     [bool] $AutoShutdownEnabled = $true,
 
@@ -169,7 +176,14 @@ param(
     [string] $Zones = '1',
 
     [ValidateNotNullOrEmpty()]
-    [string] $VirtualHubAddressPrefix = '10.20.0.0/23'
+    [string] $VirtualHubAddressPrefix = '10.20.0.0/23',
+
+    [string] $TemplateFile,
+
+    [switch] $InfrastructureOnly,
+
+    [ValidateRange(1, 24)]
+    [int] $CompletionTimeoutHours = 8
 )
 
 $ErrorActionPreference = 'Stop'
@@ -252,7 +266,7 @@ if (-not $GitHubRepoPath.EndsWith('/')) {
 }
 
 if ([string]::IsNullOrWhiteSpace($DeploymentName)) {
-    $DeploymentName = "MigrationDemo-$([DateTimeOffset]::UtcNow.ToString('yyyyMMddHHmmss'))"
+    $DeploymentName = "AzureLocal-$([DateTimeOffset]::UtcNow.ToString('yyyyMMddHHmmss'))"
 }
 if ($DeploymentName.Length -gt 64) {
     throw 'DeploymentName cannot exceed 64 characters.'
@@ -288,8 +302,32 @@ if ([string]::IsNullOrWhiteSpace($TenantId)) {
     $TenantId = $account.tenantId
 }
 
+$requiredProviders = @(
+    'Microsoft.AzureStackHCI', 'Microsoft.HybridCompute', 'Microsoft.GuestConfiguration',
+    'Microsoft.HybridConnectivity', 'Microsoft.Kubernetes', 'Microsoft.KubernetesConfiguration',
+    'Microsoft.ExtendedLocation', 'Microsoft.ResourceConnector', 'Microsoft.HybridContainerService',
+    'Microsoft.Attestation', 'Microsoft.EdgeMarketplace'
+)
+foreach ($provider in $requiredProviders) {
+    Write-Host "Registering required resource provider '$provider'."
+    Invoke-AzCommand -Arguments @('provider', 'register', '--namespace', $provider, '--wait', '--subscription', $account.id)
+}
+if ([string]::IsNullOrWhiteSpace($HciResourceProviderObjectId)) {
+    $providerIdentity = @(Invoke-AzJson -Arguments @(
+        'ad', 'sp', 'list', '--filter', "appId eq '1412d89f-b8a8-4111-b4fd-e82905cbd85d'",
+        '--query', '[].id'
+    ))
+    if ($providerIdentity.Count -ne 1 -or [string]::IsNullOrWhiteSpace($providerIdentity[0])) {
+        throw 'Cannot resolve the Azure Local resource provider enterprise application. Verify directory read access or supply -HciResourceProviderObjectId explicitly.'
+    }
+    $HciResourceProviderObjectId = $providerIdentity[0]
+}
+
 $templateParameters = [ordered]@{}
 Add-TemplateParameter -Parameters $templateParameters -Name 'tenantId' -Value $TenantId
+Add-TemplateParameter -Parameters $templateParameters -Name 'azureLocalRegion' -Value $AzureLocalRegion
+Add-TemplateParameter -Parameters $templateParameters -Name 'hciResourceProviderObjectId' -Value $HciResourceProviderObjectId
+Add-TemplateParameter -Parameters $templateParameters -Name 'bootstrapEnabled' -Value (-not $InfrastructureOnly)
 Add-TemplateParameter -Parameters $templateParameters -Name 'passwordLength' -Value $PasswordLength
 Add-TemplateParameter -Parameters $templateParameters -Name 'managedDatabaseAdminUsername' -Value $ManagedDatabaseAdminUsername
 Add-TemplateParameter -Parameters $templateParameters -Name 'useAzureSqlFreeLimit' -Value $UseAzureSqlFreeLimit
@@ -322,7 +360,7 @@ if (-not [string]::IsNullOrWhiteSpace($NatGatewayName)) {
     Add-TemplateParameter -Parameters $templateParameters -Name 'natGatewayName' -Value $NatGatewayName
 }
 
-$parameterPath = Join-Path ([System.IO.Path]::GetTempPath()) "migration-demo-parameters-$([guid]::NewGuid()).json"
+$parameterPath = Join-Path ([System.IO.Path]::GetTempPath()) "azurelocal-parameters-$([guid]::NewGuid()).json"
 try {
     $parameterDocument = [ordered]@{
         '$schema' = 'https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#'
@@ -348,9 +386,13 @@ try {
         '--name', $DeploymentName,
         '--subscription', $account.id,
         '--resource-group', $ResourceGroupName,
-        '--template-uri', $TemplateUri,
         '--parameters', "@$parameterPath"
     )
+    if ($TemplateFile) {
+        $deploymentArguments += @('--template-file', (Resolve-Path -LiteralPath $TemplateFile -ErrorAction Stop).Path)
+    } else {
+        $deploymentArguments += @('--template-uri', $TemplateUri)
+    }
     if ($NoWait -and -not $ValidateOnly) {
         $deploymentArguments += '--no-wait'
     }
@@ -370,7 +412,7 @@ try {
             throw @"
 Deployment '$DeploymentName' is blocked by a soft-deleted Key Vault created by an earlier '$ResourceGroupName' deployment.
 Purge the matching deleted vault before redeploying:
-  pwsh ./azurelocal/azure/scripts/Remove-MigrationDemo.ps1 -PurgeOnly -ResourceGroupName '$ResourceGroupName' -Subscription '$($account.id)'
+  pwsh ./azurelocal/azure/scripts/Remove-AzureLocal.ps1 -PurgeOnly -ResourceGroupName '$ResourceGroupName' -Subscription '$($account.id)'
 Review the purge inventory when prompted. This is destructive and cannot be undone.
 "@
         }
@@ -384,15 +426,15 @@ Review the purge inventory when prompted. This is destructive and cannot be undo
         if (-not $resourceGroupStillExists) {
             throw @"
 Deployment '$DeploymentName' was canceled because resource group '$ResourceGroupName' was deleted concurrently.
-Deploy-MigrationDemo.ps1 does not cancel or delete the resource group itself; another process or user removed the deployment scope.
-Do not run Remove-MigrationDemo.ps1 or another group-delete operation while this deployment is active. Rerun this script after the deletion completes; it will recreate the resource group.
+Deploy-AzureLocal.ps1 does not cancel or delete the resource group itself; another process or user removed the deployment scope.
+Do not run Remove-AzureLocal.ps1 or another group-delete operation while this deployment is active. Rerun this script after the deletion completes; it will recreate the resource group.
 "@
         }
 
         throw @"
 Deployment '$DeploymentName' was canceled externally while resource group '$ResourceGroupName' still exists.
 The deployment is not restarted automatically because cancellation may have been intentional.
-Confirm no cleanup job is running, then rerun Deploy-MigrationDemo.ps1 with a new deployment name.
+Confirm no cleanup job is running, then rerun Deploy-AzureLocal.ps1 with a new deployment name.
 "@
     }
     if ($ValidateOnly) {
@@ -405,6 +447,52 @@ Confirm no cleanup job is running, then rerun Deploy-MigrationDemo.ps1 with a ne
     }
     else {
         Write-Host "Deployment '$DeploymentName' completed with state '$($result.properties.provisioningState)'."
+        if ($result.properties.provisioningState -ne 'Succeeded') {
+            throw "Azure infrastructure deployment did not succeed: '$($result.properties.provisioningState)'."
+        }
+        if ($InfrastructureOnly) {
+            Write-Warning 'Only Azure infrastructure was deployed. Rerun without -InfrastructureOnly to initialize and verify Azure Local.'
+        } else {
+            $deadline = (Get-Date).AddHours($CompletionTimeoutHours)
+            $statusScript = @'
+$ErrorActionPreference = 'Stop'
+Write-Output 'AZURELOCAL_STATUS_BEGIN'
+Get-Content -LiteralPath 'C:\AzureLocal\Logs\DeploymentStatus.json' -Raw
+Write-Output 'AZURELOCAL_STATUS_END'
+'@
+            do {
+                $power = Invoke-AzJson -Arguments @(
+                    'vm', 'get-instance-view', '--subscription', $account.id,
+                    '--resource-group', $ResourceGroupName, '--name', "$NamingPrefix-Host"
+                )
+                $powerState = @($power.instanceView.statuses | Where-Object code -like 'PowerState/*' | Select-Object -ExpandProperty code)
+                if ($powerState -contains 'PowerState/deallocated' -or $powerState -contains 'PowerState/stopped') {
+                    throw 'The Azure Local host has stopped. The existing auto-stop schedule is preserved; resume during the permitted lab window and rerun verification.'
+                }
+                $agentReady = @($power.instanceView.vmAgent.statuses | Where-Object code -eq 'ProvisioningState/succeeded').Count -gt 0
+                if ($agentReady -and $powerState -contains 'PowerState/running') {
+                    $response = Invoke-AzJson -Arguments @(
+                        'vm', 'run-command', 'invoke', '--subscription', $account.id,
+                        '--resource-group', $ResourceGroupName, '--name', "$NamingPrefix-Host",
+                        '--command-id', 'RunPowerShellScript', '--scripts', $statusScript
+                    )
+                    $message = ($response.value | Select-Object -ExpandProperty message) -join "`n"
+                    if ($message -notmatch '(?s)AZURELOCAL_STATUS_BEGIN\s*(.*?)\s*AZURELOCAL_STATUS_END') {
+                        throw "The guest did not return an Azure Local status document: $message"
+                    }
+                    $status = $Matches[1] | ConvertFrom-Json
+                    Write-Host "Azure Local [$($status.state)]: $($status.step)"
+                    if ($status.state -eq 'Failed') { throw "Azure Local failed at '$($status.step)': $($status.message)" }
+                    if ($status.state -eq 'Succeeded') { break }
+                    if ($status.state -ne 'Running') { throw "Unknown Azure Local deployment state '$($status.state)'." }
+                }
+                Start-Sleep -Seconds 60
+            } while ((Get-Date) -lt $deadline)
+            if ($status.state -ne 'Succeeded') {
+                throw "Azure Local initialization did not complete within $CompletionTimeoutHours hours."
+            }
+            Write-Host 'Azure Local deployment and end-to-end workload verification succeeded.'
+        }
     }
 
     return $result

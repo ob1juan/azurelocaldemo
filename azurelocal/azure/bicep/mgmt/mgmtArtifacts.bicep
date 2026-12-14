@@ -22,7 +22,7 @@ param natGatewayName string = '${namingPrefix}-NatGateway'
 @description('Name of the DR network NAT Gateway')
 param drNatGatewayName string = '${namingPrefix}-DR-NatGateway'
 
-@description('The flavor of ArcBox to deploy. This migration demo supports ITPro only.')
+@description('The Azure Local lab workload flavor.')
 @allowed([
   'ITPro'
 ])
@@ -66,8 +66,8 @@ param bastionNetworkSecurityGroupName string = '${namingPrefix}-Bastion-NSG'
 param dnsServers array = []
 
 @maxLength(7)
-@description('The naming prefix for the nested virtual machines. Example: MigDem-Win2k19')
-param namingPrefix string = 'MigDem'
+@description('The Azure Local lab naming prefix. Server names must be shorter than 15 characters.')
+param namingPrefix string = 'AzLocal'
 
 var keyVaultName = toLower('${namingPrefix}${uniqueString(resourceGroup().id)}')
 

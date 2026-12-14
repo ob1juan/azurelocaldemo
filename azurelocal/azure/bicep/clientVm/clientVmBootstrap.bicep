@@ -61,10 +61,10 @@ param tenantId string
 @description('The base URL used for accessing artifacts and automation artifacts.')
 param templateBaseUrl string
 
-@description('The naming prefix for the nested virtual machines. Example: MigDem-Win2k19')
+@description('The Azure Local lab naming prefix. Server names must be shorter than 15 characters.')
 param namingPrefix string
 
-@description('The flavor of ArcBox to deploy. This migration demo supports ITPro only.')
+@description('The Azure Local lab workload flavor.')
 @allowed([
   'ITPro'
 ])
@@ -73,10 +73,15 @@ param flavor string
 @description('SQL Server edition to deploy. Valid values are: \'Developer\', \'Standard\', \'Enterprise\'')
 @allowed([
   'Developer'
-  'Standard'
   'Enterprise'
 ])
 param sqlServerEdition string
+
+@description('Supported region used for Azure Local registration and control-plane resources.')
+param azureLocalRegion string
+
+@description('Tenant-specific object ID of the Azure Local resource provider enterprise application.')
+param hciResourceProviderObjectId string
 
 @description('Use this parameter to enable or disable debug mode for the automation scripts on the client VM, effectively configuring PowerShell ErrorActionPreference to Break. Default is false.')
 param debugEnabled bool
@@ -104,9 +109,9 @@ resource vmBootstrap 'Microsoft.Compute/virtualMachines/extensions@2024-07-01' =
     autoUpgradeMinorVersion: true
     protectedSettings: {
       fileUris: [
-        uri(templateBaseUrl, 'artifacts/Bootstrap.ps1')
+        uri(templateBaseUrl, 'artifacts/Bootstrap-AzureLocal.ps1')
       ]
-      commandToExecute: 'powershell.exe -ExecutionPolicy Bypass -File Bootstrap.ps1 -adminUsername ${windowsAdminUsername} -windowsAdminPasswordBase64 ${windowsAdminPasswordBase64} -managedDatabaseAdminUsername ${managedDatabaseAdminUsername} -managedDatabaseAdminPasswordBase64 ${managedDatabaseAdminPasswordBase64} -azureSqlServerFqdn ${azureSqlServerFqdn} -azureSqlDatabaseName ${azureSqlDatabaseName} -azurePostgresqlServerFqdn ${azurePostgresqlServerFqdn} -azurePostgresqlDatabaseName ${azurePostgresqlDatabaseName} -vpnSharedKeyBase64 ${vpnSharedKeyBase64} -vpnSitePublicIp ${vpnSitePublicIp} -vpnGatewayPublicIp ${vpnGatewayPublicIp} -azureVnetAddressPrefix ${azureVnetAddressPrefix} -hyperVNetworkAddressPrefix ${hyperVNetworkAddressPrefix} -ubuntuVpnGatewayIp ${ubuntuVpnGatewayIp} -tenantId ${tenantId} -subscriptionId ${subscription().subscriptionId} -resourceGroup ${resourceGroup().name} -azureLocation ${location} -templateBaseUrl ${templateBaseUrl} -flavor ${flavor} -vmAutologon ${vmAutologon} -rdpPort ${rdpPort} -namingPrefix ${namingPrefix} -debugEnabled ${debugEnabled} -sqlServerEdition ${sqlServerEdition} -autoShutdownEnabled ${autoShutdownEnabled} -autoShutdownTimezone "${autoShutdownTimezone}"'
+      commandToExecute: 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File Bootstrap-AzureLocal.ps1 -adminUsername ${windowsAdminUsername} -windowsAdminPasswordBase64 ${windowsAdminPasswordBase64} -managedDatabaseAdminUsername ${managedDatabaseAdminUsername} -managedDatabaseAdminPasswordBase64 ${managedDatabaseAdminPasswordBase64} -azureSqlServerFqdn ${azureSqlServerFqdn} -azureSqlDatabaseName ${azureSqlDatabaseName} -azurePostgresqlServerFqdn ${azurePostgresqlServerFqdn} -azurePostgresqlDatabaseName ${azurePostgresqlDatabaseName} -vpnSharedKeyBase64 ${vpnSharedKeyBase64} -vpnSitePublicIp ${vpnSitePublicIp} -vpnGatewayPublicIp ${vpnGatewayPublicIp} -azureVnetAddressPrefix ${azureVnetAddressPrefix} -hyperVNetworkAddressPrefix ${hyperVNetworkAddressPrefix} -ubuntuVpnGatewayIp ${ubuntuVpnGatewayIp} -tenantId ${tenantId} -subscriptionId ${subscription().subscriptionId} -resourceGroup ${resourceGroup().name} -azureLocation ${location} -templateBaseUrl ${templateBaseUrl} -flavor ${flavor} -vmAutologon ${vmAutologon} -rdpPort ${rdpPort} -namingPrefix ${namingPrefix} -debugEnabled ${debugEnabled} -sqlServerEdition ${sqlServerEdition} -autoShutdownEnabled ${autoShutdownEnabled} -autoShutdownTimezone "${autoShutdownTimezone}" -azureLocalRegion ${azureLocalRegion} -hciResourceProviderObjectId ${hciResourceProviderObjectId}'
     }
   }
 }

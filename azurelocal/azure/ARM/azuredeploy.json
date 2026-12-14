@@ -6,7 +6,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.46.1.21595",
-      "templateHash": "17303788463514914755"
+      "templateHash": "17860681715278701472"
     }
   },
   "parameters": {
@@ -20,7 +20,7 @@
     "passwordLength": {
       "type": "int",
       "defaultValue": 16,
-      "minValue": 12,
+      "minValue": 14,
       "metadata": {
         "description": "Length for generated passwords that are stored in Key Vault"
       }
@@ -65,7 +65,6 @@
       "defaultValue": "Developer",
       "allowedValues": [
         "Developer",
-        "Standard",
         "Enterprise"
       ],
       "metadata": {
@@ -90,7 +89,7 @@
       "type": "string",
       "defaultValue": "azurelocal/",
       "metadata": {
-        "description": "Path inside the repo to the migration demo root (no leading slash, trailing slash required)"
+        "description": "Path inside the repo to the Azure Local lab root (no leading slash, trailing slash required)"
       }
     },
     "githubBranch": {
@@ -130,7 +129,42 @@
       "type": "string",
       "defaultValue": "centralus",
       "metadata": {
-        "description": "Azure region for the migration demo resources. Azure Migrate must be deployed in a supported region."
+        "description": "Azure region for the lab compute, networking, and workload storage."
+      }
+    },
+    "azureLocalRegion": {
+      "type": "string",
+      "defaultValue": "eastus",
+      "allowedValues": [
+        "australiaeast",
+        "southcentralus",
+        "eastus",
+        "uksouth",
+        "ukwest",
+        "germanywestcentral",
+        "westeurope",
+        "southeastasia",
+        "canadacentral",
+        "japaneast",
+        "centralindia"
+      ],
+      "metadata": {
+        "description": "Supported Azure Local registration region. This does not change the location of lab compute or workload storage."
+      }
+    },
+    "bootstrapEnabled": {
+      "type": "bool",
+      "defaultValue": true,
+      "metadata": {
+        "description": "Run Azure Local bootstrap. Disable only to stage or repair Azure infrastructure; infrastructure-only deployment is not a completed lab."
+      }
+    },
+    "hciResourceProviderObjectId": {
+      "type": "string",
+      "minLength": 36,
+      "maxLength": 36,
+      "metadata": {
+        "description": "Tenant-specific object ID of the Microsoft.AzureStackHCI Resource Provider enterprise application (application ID 1412d89f-b8a8-4111-b4fd-e82905cbd85d). The deployment wrapper resolves this automatically."
       }
     },
     "debugEnabled": {
@@ -149,15 +183,16 @@
     },
     "namingPrefix": {
       "type": "string",
-      "defaultValue": "MigDem",
+      "defaultValue": "AzLocal",
+      "minLength": 1,
       "maxLength": 7,
       "metadata": {
-        "description": "The naming prefix for the nested virtual machines and all Azure resources deployed. The maximum length for the naming prefix is 7 characters, example: `MigDem-Win2k19`"
+        "description": "One to seven alphanumeric characters, starting with a letter. All lab Windows and Linux server names remain shorter than 15 characters."
       }
     },
     "migrateProjectName": {
       "type": "string",
-      "defaultValue": "Migration-Test",
+      "defaultValue": "AzureLocal-Test",
       "minLength": 3,
       "maxLength": 24,
       "metadata": {
@@ -513,13 +548,14 @@
             "_generator": {
               "name": "bicep",
               "version": "0.46.1.21595",
-              "templateHash": "16669395924786702098"
+              "templateHash": "3949942243999013276"
             }
           },
           "parameters": {
             "vmName": {
               "type": "string",
               "defaultValue": "[format('{0}-Host', parameters('namingPrefix'))]",
+              "maxLength": 14,
               "metadata": {
                 "description": "The name of your Virtual Machine"
               }
@@ -561,10 +597,10 @@
             },
             "namingPrefix": {
               "type": "string",
-              "defaultValue": "MigDem",
+              "defaultValue": "AzLocal",
               "maxLength": 7,
               "metadata": {
-                "description": "The naming prefix for the nested virtual machines. Example: MigDem-Win2k19"
+                "description": "The Azure Local lab naming prefix. Server names must be shorter than 15 characters."
               }
             },
             "deployBastion": {
@@ -741,7 +777,7 @@
                 "creationData": {
                   "createOption": "Empty"
                 },
-                "diskSizeGB": 256,
+                "diskSizeGB": 1024,
                 "burstingEnabled": false,
                 "diskMBpsReadWrite": 200,
                 "diskIOPSReadWrite": 5000
@@ -760,7 +796,7 @@
               },
               "properties": {
                 "hardwareProfile": {
-                  "vmSize": "Standard_E4s_v7"
+                  "vmSize": "Standard_E16s_v5"
                 },
                 "storageProfile": {
                   "osDisk": {
@@ -939,7 +975,7 @@
             "_generator": {
               "name": "bicep",
               "version": "0.46.1.21595",
-              "templateHash": "5523711521837954947"
+              "templateHash": "5841475672195132561"
             }
           },
           "parameters": {
@@ -1005,7 +1041,7 @@
                 "ITPro"
               ],
               "metadata": {
-                "description": "The flavor of ArcBox to deploy. This migration demo supports ITPro only."
+                "description": "The Azure Local lab workload flavor."
               }
             },
             "location": {
@@ -1087,10 +1123,10 @@
             },
             "namingPrefix": {
               "type": "string",
-              "defaultValue": "MigDem",
+              "defaultValue": "AzLocal",
               "maxLength": 7,
               "metadata": {
-                "description": "The naming prefix for the nested virtual machines. Example: MigDem-Win2k19"
+                "description": "The Azure Local lab naming prefix. Server names must be shorter than 15 characters."
               }
             }
           },
@@ -2020,7 +2056,7 @@
             "_generator": {
               "name": "bicep",
               "version": "0.46.1.21595",
-              "templateHash": "6103438352043269267"
+              "templateHash": "1772009053012905821"
             }
           },
           "parameters": {
@@ -2081,8 +2117,8 @@
             "firewallPolicyName": "[format('{0}-vHub-FirewallPolicy', parameters('namingPrefix'))]",
             "firewallName": "[format('{0}-vHub-Firewall', parameters('namingPrefix'))]",
             "vpnGatewayName": "[format('{0}-vHub-VpnGateway', parameters('namingPrefix'))]",
-            "vpnSiteName": "[format('{0}-HyperV-Site', parameters('namingPrefix'))]",
-            "vpnSiteLinkName": "[format('{0}-HyperV-Link', parameters('namingPrefix'))]"
+            "vpnSiteName": "[format('{0}-AzureLocal-Site', parameters('namingPrefix'))]",
+            "vpnSiteLinkName": "[format('{0}-AzureLocal-Link', parameters('namingPrefix'))]"
           },
           "resources": [
             {
@@ -2154,7 +2190,7 @@
                 "priority": 100,
                 "ruleCollections": [
                   {
-                    "name": "AllowHyperVAndAzure",
+                    "name": "AllowAzureLocalAndAzure",
                     "priority": 100,
                     "ruleCollectionType": "FirewallPolicyFilterRuleCollection",
                     "action": {
@@ -2162,7 +2198,7 @@
                     },
                     "rules": [
                       {
-                        "name": "AzureToHyperV",
+                        "name": "AzureToAzureLocal",
                         "ruleType": "NetworkRule",
                         "sourceAddresses": [
                           "[parameters('azureVnetAddressPrefix')]"
@@ -2178,7 +2214,7 @@
                         ]
                       },
                       {
-                        "name": "HyperVToAzure",
+                        "name": "AzureLocalToAzure",
                         "ruleType": "NetworkRule",
                         "sourceAddresses": [
                           "[parameters('hyperVNetworkAddressPrefix')]"
@@ -2304,7 +2340,7 @@
             {
               "type": "Microsoft.Network/vpnGateways/vpnConnections",
               "apiVersion": "2024-05-01",
-              "name": "[format('{0}/{1}', variables('vpnGatewayName'), format('{0}-HyperV-Connection', parameters('namingPrefix')))]",
+              "name": "[format('{0}/{1}', variables('vpnGatewayName'), format('{0}-AzureLocal-Connection', parameters('namingPrefix')))]",
               "properties": {
                 "enableInternetSecurity": false,
                 "remoteVpnSite": {
@@ -2377,7 +2413,7 @@
             },
             "vpnConnectionId": {
               "type": "string",
-              "value": "[resourceId('Microsoft.Network/vpnGateways/vpnConnections', variables('vpnGatewayName'), format('{0}-HyperV-Connection', parameters('namingPrefix')))]"
+              "value": "[resourceId('Microsoft.Network/vpnGateways/vpnConnections', variables('vpnGatewayName'), format('{0}-AzureLocal-Connection', parameters('namingPrefix')))]"
             }
           }
         }
@@ -2679,6 +2715,7 @@
       ]
     },
     "clientVmBootstrapDeployment": {
+      "condition": "[parameters('bootstrapEnabled')]",
       "type": "Microsoft.Resources/deployments",
       "apiVersion": "2025-04-01",
       "name": "clientVmBootstrapDeployment",
@@ -2765,6 +2802,12 @@
           },
           "sqlServerEdition": {
             "value": "[parameters('sqlServerEdition')]"
+          },
+          "azureLocalRegion": {
+            "value": "[parameters('azureLocalRegion')]"
+          },
+          "hciResourceProviderObjectId": {
+            "value": "[parameters('hciResourceProviderObjectId')]"
           }
         },
         "template": {
@@ -2774,7 +2817,7 @@
             "_generator": {
               "name": "bicep",
               "version": "0.46.1.21595",
-              "templateHash": "4713018308258084986"
+              "templateHash": "17520476094284168001"
             }
           },
           "parameters": {
@@ -2902,7 +2945,7 @@
             "namingPrefix": {
               "type": "string",
               "metadata": {
-                "description": "The naming prefix for the nested virtual machines. Example: MigDem-Win2k19"
+                "description": "The Azure Local lab naming prefix. Server names must be shorter than 15 characters."
               }
             },
             "flavor": {
@@ -2911,18 +2954,29 @@
                 "ITPro"
               ],
               "metadata": {
-                "description": "The flavor of ArcBox to deploy. This migration demo supports ITPro only."
+                "description": "The Azure Local lab workload flavor."
               }
             },
             "sqlServerEdition": {
               "type": "string",
               "allowedValues": [
                 "Developer",
-                "Standard",
                 "Enterprise"
               ],
               "metadata": {
                 "description": "SQL Server edition to deploy. Valid values are: 'Developer', 'Standard', 'Enterprise'"
+              }
+            },
+            "azureLocalRegion": {
+              "type": "string",
+              "metadata": {
+                "description": "Supported region used for Azure Local registration and control-plane resources."
+              }
+            },
+            "hciResourceProviderObjectId": {
+              "type": "string",
+              "metadata": {
+                "description": "Tenant-specific object ID of the Azure Local resource provider enterprise application."
               }
             },
             "debugEnabled": {
@@ -2957,9 +3011,9 @@
                 "autoUpgradeMinorVersion": true,
                 "protectedSettings": {
                   "fileUris": [
-                    "[uri(parameters('templateBaseUrl'), 'artifacts/Bootstrap.ps1')]"
+                    "[uri(parameters('templateBaseUrl'), 'artifacts/Bootstrap-AzureLocal.ps1')]"
                   ],
-                  "commandToExecute": "[format('powershell.exe -ExecutionPolicy Bypass -File Bootstrap.ps1 -adminUsername {0} -windowsAdminPasswordBase64 {1} -managedDatabaseAdminUsername {2} -managedDatabaseAdminPasswordBase64 {3} -azureSqlServerFqdn {4} -azureSqlDatabaseName {5} -azurePostgresqlServerFqdn {6} -azurePostgresqlDatabaseName {7} -vpnSharedKeyBase64 {8} -vpnSitePublicIp {9} -vpnGatewayPublicIp {10} -azureVnetAddressPrefix {11} -hyperVNetworkAddressPrefix {12} -ubuntuVpnGatewayIp {13} -tenantId {14} -subscriptionId {15} -resourceGroup {16} -azureLocation {17} -templateBaseUrl {18} -flavor {19} -vmAutologon {20} -rdpPort {21} -namingPrefix {22} -debugEnabled {23} -sqlServerEdition {24} -autoShutdownEnabled {25} -autoShutdownTimezone \"{26}\"', parameters('windowsAdminUsername'), parameters('windowsAdminPasswordBase64'), parameters('managedDatabaseAdminUsername'), parameters('managedDatabaseAdminPasswordBase64'), parameters('azureSqlServerFqdn'), parameters('azureSqlDatabaseName'), parameters('azurePostgresqlServerFqdn'), parameters('azurePostgresqlDatabaseName'), parameters('vpnSharedKeyBase64'), parameters('vpnSitePublicIp'), parameters('vpnGatewayPublicIp'), parameters('azureVnetAddressPrefix'), parameters('hyperVNetworkAddressPrefix'), parameters('ubuntuVpnGatewayIp'), parameters('tenantId'), subscription().subscriptionId, resourceGroup().name, parameters('location'), parameters('templateBaseUrl'), parameters('flavor'), parameters('vmAutologon'), parameters('rdpPort'), parameters('namingPrefix'), parameters('debugEnabled'), parameters('sqlServerEdition'), parameters('autoShutdownEnabled'), parameters('autoShutdownTimezone'))]"
+                  "commandToExecute": "[format('powershell.exe -NoProfile -ExecutionPolicy Bypass -File Bootstrap-AzureLocal.ps1 -adminUsername {0} -windowsAdminPasswordBase64 {1} -managedDatabaseAdminUsername {2} -managedDatabaseAdminPasswordBase64 {3} -azureSqlServerFqdn {4} -azureSqlDatabaseName {5} -azurePostgresqlServerFqdn {6} -azurePostgresqlDatabaseName {7} -vpnSharedKeyBase64 {8} -vpnSitePublicIp {9} -vpnGatewayPublicIp {10} -azureVnetAddressPrefix {11} -hyperVNetworkAddressPrefix {12} -ubuntuVpnGatewayIp {13} -tenantId {14} -subscriptionId {15} -resourceGroup {16} -azureLocation {17} -templateBaseUrl {18} -flavor {19} -vmAutologon {20} -rdpPort {21} -namingPrefix {22} -debugEnabled {23} -sqlServerEdition {24} -autoShutdownEnabled {25} -autoShutdownTimezone \"{26}\" -azureLocalRegion {27} -hciResourceProviderObjectId {28}', parameters('windowsAdminUsername'), parameters('windowsAdminPasswordBase64'), parameters('managedDatabaseAdminUsername'), parameters('managedDatabaseAdminPasswordBase64'), parameters('azureSqlServerFqdn'), parameters('azureSqlDatabaseName'), parameters('azurePostgresqlServerFqdn'), parameters('azurePostgresqlDatabaseName'), parameters('vpnSharedKeyBase64'), parameters('vpnSitePublicIp'), parameters('vpnGatewayPublicIp'), parameters('azureVnetAddressPrefix'), parameters('hyperVNetworkAddressPrefix'), parameters('ubuntuVpnGatewayIp'), parameters('tenantId'), subscription().subscriptionId, resourceGroup().name, parameters('location'), parameters('templateBaseUrl'), parameters('flavor'), parameters('vmAutologon'), parameters('rdpPort'), parameters('namingPrefix'), parameters('debugEnabled'), parameters('sqlServerEdition'), parameters('autoShutdownEnabled'), parameters('autoShutdownTimezone'), parameters('azureLocalRegion'), parameters('hciResourceProviderObjectId'))]"
                 }
               }
             }
@@ -3044,6 +3098,22 @@
     "hyperVSitePublicIp": {
       "type": "string",
       "value": "[reference('clientVmDeployment').outputs.publicIP.value]"
+    },
+    "azureLocalSitePublicIp": {
+      "type": "string",
+      "value": "[reference('clientVmDeployment').outputs.publicIP.value]"
+    },
+    "azureLocalNodeName": {
+      "type": "string",
+      "value": "[format('{0}-node', parameters('namingPrefix'))]"
+    },
+    "azureLocalClusterName": {
+      "type": "string",
+      "value": "[format('{0}-cl', parameters('namingPrefix'))]"
+    },
+    "azureLocalRegistrationRegion": {
+      "type": "string",
+      "value": "[parameters('azureLocalRegion')]"
     }
   }
 }

@@ -1,21 +1,21 @@
 # Lab 04: Migrate SQL Server with Azure Database Migration Service
 
-Create Azure Database Migration Service, register the self-hosted Integration Runtime on the Hyper-V host, and perform an offline migration of the `AdventureWorksLT2022` database from the nested SQL Server VM to Azure SQL Database.
+Create Azure Database Migration Service, register the self-hosted Integration Runtime on `AzLocal-Host`, and perform an offline migration of `AdventureWorksLT2022` from SQL Server running on Azure Local to Azure SQL Database.
 
 ## Outcomes
 
 - Create an Azure Database Migration Service instance.
-- Register the self-hosted Integration Runtime on the Hyper-V host.
-- Connect Azure Database Migration Service to the nested SQL Server VM.
+- Register the self-hosted Integration Runtime on the Azure lab management host.
+- Connect Azure Database Migration Service to the SQL Server VM hosted on Azure Local.
 - Map the source `AdventureWorksLT2022` database to the provisioned Azure SQL Database.
 - Run and verify an offline database migration.
 
 ## Prerequisites
 
-- Completed [Lab 03 - Azure Migrate Setup](03-azure-migrate-setup.md).
-- The deployment status report shows **SQL Server Integration Runtime** as completed.
-- The nested SQL Server VM is running and reachable from the Hyper-V host as `migdem-sql`. If you chose another naming prefix during deployment, use `<prefix>-sql` instead.
-- The source `AdventureWorksLT2022` database is online on the nested SQL Server.
+- Completed [Lab 02 - Login to Host VM](02-login-to-host-vm.md). Appliance registration in optional Lab 03 is not required for SQL database migration.
+- The deployment status is **Succeeded** and every check in `C:\AzureLocal\Logs\Health.json` passes, including `ManagementToolsReady` and `SqlAvailabilityGroupHealthy`.
+- The SQL Server VM is running on `AzLocal-node` and reachable from `AzLocal-Host` as `AzLocal-SQL`. If you chose another prefix, use `<prefix>-SQL` instead.
+- The source `AdventureWorksLT2022` database is online on SQL Server.
 - The target Azure SQL logical server and `AdventureWorksLT2022` database created by the deployment are available.
 - You can retrieve the managed database administrator username and password from the deployment Key Vault.
 
@@ -26,7 +26,7 @@ Create Azure Database Migration Service, register the self-hosted Integration Ru
 
 ### Source availability group
 
-The host automation also provisions `<prefix>-SQL2` at `10.10.1.103` (two vCPUs and
+The Azure Local automation also provisions `<prefix>-SQL2` at `10.10.1.103` (two vCPUs and
 6 GB RAM, plus a separate SQL VHD). `ArcBoxAG` synchronously replicates both
 `AdventureWorksLT2022` and the website's `ArcBoxDemo` database from `<prefix>-SQL`.
 Use SQL Server 2017 or later, **Developer or Enterprise** edition; Standard edition
@@ -37,7 +37,7 @@ high-availability cluster. There is no listener or automatic failover. The websi
 and migration connection continue to use `<prefix>-SQL`; a manually coordinated
 failover requires updating application connections.
 
-The **SQL Server availability group** deployment component completes only after
+The **SqlAvailabilityGroupHealthy** acceptance check passes only after
 both replicas are online, both databases are `SYNCHRONIZED` and healthy, and a
 new probe transaction in each primary database is readable on SQL2. The helper
 uses full recovery, checksum-verified full/log backups, `NORECOVERY` restores, and
@@ -46,19 +46,28 @@ the selected factory sample databases only on a newly provisioned SQL2 VM marked
 for initialization. Reruns reuse joined databases and refuse to overwrite unrelated
 existing databases or force failback.
 
-On the Hyper-V host, open SQL2 with `C:\ArcBox\Connect-ArcBoxVm.ps1 -Target SQL2`.
-To retry configuration and write fresh replication probes, run:
+On `AzLocal-Host`, open SQL2 with
+`C:\AzureLocal\Scripts\Connect-AzureLocalVm.ps1 -Target SQL2`.
+After correcting a failure, and only when deployment initialization is no longer
+running, retry the AG helper inside the Azure Local node:
 
 ```powershell
-pwsh.exe -NoProfile -File C:\ArcBox\ArcServersLogonScript.ps1 `
-    -ForceComponents 'SQL Server availability group'
+$credential = Get-Credential -UserName Administrator -Message 'Azure Local lab administrator'
+Invoke-Command -VMName AzLocal-node -Credential $credential -ArgumentList $credential -ScriptBlock {
+    param($Credential)
+    & C:\AzureLocal\Scripts\Initialize-ArcBoxSqlAvailabilityGroup.ps1 `
+        -PrimaryVmName AzLocal-SQL -SecondaryVmName AzLocal-SQL2 `
+        -PrimaryIPAddress 10.10.1.101 -SecondaryIPAddress 10.10.1.103 `
+        -Credential $Credential
+}
 ```
 
-Check `C:\ArcBox\Logs\ArcServersLogonScript.log` for endpoint, seeding, and
-synchronization errors. A timeout is a failed component, not a successful deployment.
+Use the password from the deployment Key Vault and substitute your prefix if needed.
+Check `C:\AzureLocal\Logs\Initialize-AzureLocal.log` for endpoint, seeding, and
+synchronization errors. A timeout fails deployment acceptance.
 
 1. In the Azure portal, search for **Azure Database Migration Service** and select **Create**.
-2. On **Create Data Migration Service**, select the subscription and resource group used for the migration demo.
+2. On **Create Data Migration Service**, select the deployment subscription and **AzureLocal** resource group.
 3. Select the same Azure region as the deployed demo resources.
 4. Enter a unique migration service name.
 
@@ -92,7 +101,7 @@ synchronization errors. A timeout is a failed component, not a successful deploy
 
    ![Copy the first Integration Runtime authentication key.](images/101-portaldmscopykey.png)
 
-5. Return to the Azure Bastion session connected to the Hyper-V host. Open the Bastion clipboard and paste the key into the remote clipboard.
+5. Return to the Azure Bastion session connected to `AzLocal-Host`. Open the Bastion clipboard and paste the key into the remote clipboard.
 
    ![Transfer the authentication key through the Bastion clipboard.](images/102-hypervdmsclipboard.png)
 
@@ -100,11 +109,11 @@ synchronization errors. A timeout is a failed component, not a successful deploy
 
    ![Paste the authentication key into Integration Runtime Configuration Manager.](images/103-hypervpastkey.png)
 
-7. If Configuration Manager is not already open, open **Microsoft Integration Runtime** from the Windows Start menu. The deployment automation installs the runtime on the Hyper-V host.
+7. If Configuration Manager is not already open, open **Microsoft Integration Runtime** from the Windows Start menu. The deployment automation installs the runtime on `AzLocal-Host`, not on the Azure Local node.
 
    ![Open Microsoft Integration Runtime on the Hyper-V host.](images/105-hypervopenruntime.png)
 
-8. Select **Register**. For the node name, enter a recognizable name such as `MigDem-Host`, and then select **Finish**. Leave **Enable remote access from intranet** cleared unless your environment specifically requires it.
+8. Select **Register**. For the node name, enter `AzLocal-Host`, and then select **Finish**. Leave **Enable remote access from intranet** cleared unless your environment specifically requires it.
 
    ![Register the self-hosted Integration Runtime node.](images/106-hypervregisterruntime.png)
 
@@ -114,7 +123,7 @@ synchronization errors. A timeout is a failed component, not a successful deploy
 
 1. For **Source Infrastructure Type**, select **Virtual Machine**.
 2. Select the demo subscription, resource group, and region.
-3. Enter a unique tracking resource name, such as `migdem-sql-tracking`. Azure creates this free SQL Server instance resource to track the migration.
+3. Enter a unique tracking resource name, such as `azlocal-sql-tracking`. Azure creates this free SQL Server instance resource to track the migration.
 
    ![Configure the SQL Server tracking resource.](images/107-portaldmssource.png)
 
@@ -122,7 +131,7 @@ synchronization errors. A timeout is a failed component, not a successful deploy
 
 4. Select **Next: Connect to source SQL Server**.
 5. Enter the source connection details:
-   - **Source server name:** `migdem-sql`, or `<prefix>-sql` if you used a different prefix
+   - **Source server name:** `AzLocal-SQL`, or `<prefix>-SQL` if you used a different prefix
    - **Authentication type:** SQL Authentication
    - **User name:** the SQL administrator login for the nested SQL Server
    - **Password:** retrieve the current source SQL credential through the lab credential flow
@@ -198,15 +207,15 @@ synchronization errors. A timeout is a failed component, not a successful deploy
 
 - Azure Database Migration Service is deployed in the demo resource group.
 - The self-hosted Integration Runtime node reports as connected.
-- The source server `migdem-sql` is reachable through the runtime.
+- The source server `AzLocal-SQL` is reachable through the runtime.
 - Source and target `AdventureWorksLT2022` databases are mapped.
 - The offline migration status is **Succeeded**.
 - The expected tables and data are present in Azure SQL Database.
 
 ## Troubleshooting
 
-- **The runtime does not connect:** Confirm the Integration Runtime service is running on the Hyper-V host, register it with a current key, and verify outbound HTTPS access.
-- **The source server cannot be reached:** Confirm the nested SQL VM is running, resolve the correct `<prefix>-sql` host name from the Hyper-V host, and verify TCP port `1433` is allowed.
+- **The runtime does not connect:** Confirm `DIAHostService` is running on `AzLocal-Host`, register it with a current key, and verify outbound HTTPS access.
+- **The source server cannot be reached:** Confirm the SQL VM is running on `AzLocal-node`, resolve `<prefix>-SQL` from `AzLocal-Host`, and verify TCP port `1433` is allowed.
 - **Source authentication fails:** Verify that SQL Authentication is selected and retrieve the current source SQL credential through the lab credential flow.
 - **The target server cannot be reached:** Confirm the correct Azure SQL logical server is selected and that its firewall permits Azure services as configured by the deployment.
 - **Target authentication fails:** Retrieve `managedDatabaseAdminUsername` and `managedDatabaseAdminPassword` again from the deployment Key Vault and avoid extra spaces when pasting.
