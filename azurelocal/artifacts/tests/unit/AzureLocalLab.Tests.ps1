@@ -1,6 +1,33 @@
 $artifactPath = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 Import-Module (Join-Path $artifactPath AzureLocalLab.psm1) -Force
 
+InModuleScope AzureLocalLab {
+    Describe 'Azure Local image verification' {
+        BeforeEach {
+            $script:imagePath = Join-Path ([IO.Path]::GetTempPath()) "azurelocal-image-$([guid]::NewGuid()).vhdx"
+            [IO.File]::WriteAllBytes($script:imagePath, [byte[]](1, 2, 3, 4, 5))
+            $script:imageHash = (Get-FileHash -LiteralPath $script:imagePath -Algorithm SHA256).Hash
+            Mock Invoke-WebRequest { [pscustomobject]@{ Content = $script:imageHash } }
+        }
+        AfterEach {
+            if (Test-Path -LiteralPath $script:imagePath) { Remove-Item -LiteralPath $script:imagePath -Force }
+        }
+
+        It 'verifies the exact SHA256 and releases the image file' {
+            Save-AzureLocalImage -Uri https://example.invalid/image -Path $script:imagePath -HashUri https://example.invalid/hash
+            Remove-Item -LiteralPath $script:imagePath -Force
+            Test-Path -LiteralPath $script:imagePath | Should Be $false
+        }
+
+        It 'rejects a damaged image and releases its file handle' {
+            $script:imageHash = '0' * 64
+            { Save-AzureLocalImage -Uri https://example.invalid/image -Path $script:imagePath -HashUri https://example.invalid/hash } | Should Throw 'SHA256 verification failed'
+            Remove-Item -LiteralPath $script:imagePath -Force
+            Test-Path -LiteralPath $script:imagePath | Should Be $false
+        }
+    }
+}
+
 Describe 'Azure Local server name constraints' {
     It 'keeps every Windows and Linux server below 15 characters at both prefix boundaries' {
         foreach ($prefix in @('A', 'AzureL7')) {

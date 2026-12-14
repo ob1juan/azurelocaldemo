@@ -164,7 +164,18 @@ function Save-AzureLocalImage {
         $content = (Invoke-WebRequest -UseBasicParsing -Uri $HashUri -ErrorAction Stop).Content
         $expected = if ($content -is [byte[]]) { [Text.Encoding]::UTF8.GetString($content).Trim() } else { $content.ToString().Trim() }
         if ($expected -notmatch '^[a-fA-F0-9]{64}$') { throw "Invalid SHA256 companion: $HashUri" }
-        if ((Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash -ne $expected) {
+        $stream = [IO.FileStream]::new($Path, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read, 1MB, [IO.FileOptions]::SequentialScan)
+        try {
+            $algorithm = [Security.Cryptography.SHA256]::Create()
+            try {
+                $actual = ([BitConverter]::ToString($algorithm.ComputeHash($stream))).Replace('-', '')
+            } finally {
+                $algorithm.Dispose()
+            }
+        } finally {
+            $stream.Dispose()
+        }
+        if ($actual -ne $expected) {
             throw "SHA256 verification failed for '$Path'. Remove the damaged image before retrying."
         }
     }
