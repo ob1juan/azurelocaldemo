@@ -64,7 +64,7 @@ try {
     }
     Set-NetIPInterface -InterfaceIndex $adapter.ifIndex -Forwarding Enabled
     foreach ($port in @(500, 4500)) {
-        if (-not (Get-NetNatStaticMapping -NatName AzureLocalLab | Where-Object { $_.Protocol -in @('UDP', 17) -and $_.ExternalPort -eq $port })) {
+        if (-not (Get-NetNatStaticMapping | Where-Object { $_.NatName -eq 'AzureLocalLab' -and $_.Protocol -in @('UDP', 17) -and $_.ExternalPort -eq $port })) {
             Add-NetNatStaticMapping -NatName AzureLocalLab -Protocol UDP -ExternalIPAddress 0.0.0.0/0 -ExternalPort $port -InternalIPAddress $lab.LinuxAddress -InternalPort $port | Out-Null
         }
     }

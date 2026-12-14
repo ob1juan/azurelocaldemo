@@ -25,6 +25,45 @@ Describe 'Azure Local server name constraints' {
     }
 }
 
+Describe 'Azure Local initial VPN mappings' {
+    It 'creates both mappings when the NAT has no existing static mappings' {
+        $tokens = $null
+        $errors = $null
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile(
+            (Join-Path $artifactPath Initialize-AzureLocal.ps1), [ref]$tokens, [ref]$errors)
+        $loop = $ast.Find({
+            param($node)
+            $node -is [System.Management.Automation.Language.ForEachStatementAst] -and
+                $node.Variable.VariablePath.UserPath -eq 'port'
+        }, $true)
+        $created = New-Object 'System.Collections.Generic.List[object]'
+        $lab = Get-AzureLocalLabConfiguration -NamingPrefix AzLocal
+        function Get-NetNatStaticMapping {
+            param([string]$NatName)
+            if ($NatName) { throw 'No static mapping objects found with the specified NatName.' }
+        }
+        function Add-NetNatStaticMapping {
+            param($NatName, $Protocol, $ExternalIPAddress, $ExternalPort, $InternalIPAddress, $InternalPort)
+            $created.Add([pscustomobject]@{
+                NatName = $NatName
+                Protocol = $Protocol
+                ExternalPort = $ExternalPort
+                InternalIPAddress = $InternalIPAddress
+                InternalPort = $InternalPort
+            })
+        }
+        & ([scriptblock]::Create($loop.Extent.Text))
+        $created.Count | Should Be 2
+        foreach ($port in @(500, 4500)) {
+            $mapping = @($created | Where-Object ExternalPort -eq $port)
+            $mapping.Count | Should Be 1
+            $mapping[0].Protocol | Should Be UDP
+            $mapping[0].InternalIPAddress | Should Be $lab.LinuxAddress
+            $mapping[0].InternalPort | Should Be $port
+        }
+    }
+}
+
 Describe 'Single-node Azure Local deployment contract' {
     It 'generates one node, one teamed management-compute intent, and no storage network or witness' {
         $configuration = Get-AzureLocalLabConfiguration -NamingPrefix AzureL7
