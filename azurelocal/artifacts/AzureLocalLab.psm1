@@ -228,7 +228,19 @@ function New-AzureLocalWindowsVM {
     }
     if ($Generation -eq 2) { Set-VMFirmware -VMName $Name -EnableSecureBoot On -SecureBootTemplate MicrosoftWindows }
     $mount = Mount-VHD -Path $osDisk -Passthru
+    $temporaryLetters = @()
     try {
+        foreach ($partition in @($mount | Get-Disk | Get-Partition | Where-Object Type -in @('Basic', 'IFS'))) {
+            if (-not $partition.DriveLetter) {
+                $partition | Add-PartitionAccessPath -AssignDriveLetter
+                $mountedPartition = Get-Partition -DiskNumber $partition.DiskNumber -PartitionNumber $partition.PartitionNumber
+                $temporaryLetters += @{
+                    DiskNumber = $partition.DiskNumber
+                    PartitionNumber = $partition.PartitionNumber
+                    AccessPath = "$($mountedPartition.DriveLetter):\"
+                }
+            }
+        }
         $osVolume = $mount | Get-Disk | Get-Partition | Get-Volume |
             Where-Object { $_.DriveLetter -and (Test-Path "$($_.DriveLetter):\Windows\System32") } | Select-Object -First 1
         if ($null -eq $osVolume) { throw "Cannot find the Windows partition in '$osDisk'." }
@@ -253,7 +265,11 @@ function New-AzureLocalWindowsVM {
         Set-VM -Name $Name -Notes AzureLocalLabConfigured
     } finally {
         $passwordText = $null
-        Dismount-VHD -Path $osDisk
+        try {
+            foreach ($accessPath in $temporaryLetters) { Remove-PartitionAccessPath @accessPath }
+        } finally {
+            Dismount-VHD -Path $osDisk
+        }
     }
 }
 
