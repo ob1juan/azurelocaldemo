@@ -117,6 +117,47 @@ Describe 'Azure Local initial VPN mappings' {
     }
 }
 
+Describe 'Azure Local validation gateway reachability' {
+    It 'allows gateway echo only from the lab interface and subnet without duplicate rules' {
+        $tokens = $null
+        $errors = $null
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile(
+            (Join-Path $artifactPath Initialize-AzureLocal.ps1), [ref]$tokens, [ref]$errors)
+        $statement = $ast.Find({
+            param($node)
+            $node -is [System.Management.Automation.Language.IfStatementAst] -and
+                $node.Extent.Text -like "*-Name 'AzureLocalLab-Gateway-ICMPv4'*"
+        }, $true)
+        $rule = [scriptblock]::Create($statement.Extent.Text)
+        $created = New-Object 'System.Collections.Generic.List[object]'
+        $lab = Get-AzureLocalLabConfiguration -NamingPrefix AzLocal
+        $adapter = [pscustomobject]@{ Name = 'vEthernet (AzureLocalLab)' }
+        function Get-NetFirewallRule {
+            [CmdletBinding()]
+            param($Name)
+            $created | Where-Object Name -eq $Name
+        }
+        function New-NetFirewallRule {
+            param($Name, $DisplayName, $Direction, $Action, $Protocol, $IcmpType, $InterfaceAlias, $LocalAddress, $RemoteAddress)
+            $created.Add([pscustomobject]@{
+                Name = $Name; Direction = $Direction; Action = $Action; Protocol = $Protocol
+                IcmpType = $IcmpType; InterfaceAlias = $InterfaceAlias
+                LocalAddress = $LocalAddress; RemoteAddress = $RemoteAddress
+            })
+        }
+        & $rule
+        & $rule
+        $created.Count | Should Be 1
+        $created[0].Direction | Should Be Inbound
+        $created[0].Action | Should Be Allow
+        $created[0].Protocol | Should Be ICMPv4
+        $created[0].IcmpType | Should Be 8
+        $created[0].InterfaceAlias | Should Be $adapter.Name
+        $created[0].LocalAddress | Should Be $lab.Gateway
+        $created[0].RemoteAddress | Should Be $lab.Network
+    }
+}
+
 Describe 'Azure Local first-boot readiness' {
     BeforeEach {
         $tokens = $null

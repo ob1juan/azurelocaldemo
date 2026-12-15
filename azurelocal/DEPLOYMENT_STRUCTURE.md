@@ -36,6 +36,10 @@ letter. Every configured Windows/Linux server name is validated to remain under 
 | `AzLocal-pgsql` | Azure Local CSV | PostgreSQL, Java/Tomcat, Apache, VPN, `10.10.1.102` |
 | `AzLocal-am` | Underlay guest | Azure Migrate appliance, `10.10.1.104` |
 
+Azure Local validates infrastructure-pool addresses by pinging the lab gateway, `10.10.1.1`.
+The underlay allows ICMPv4 echo only on its internal lab interface, to that gateway, from
+`10.10.1.0/24`; it does not open public inbound ICMP.
+
 The application VMs are native clustered VMs, projected separately as Arc-enabled servers.
 They are not represented as Arc-enabled Azure Local VM lifecycle resources. The resource
 bridge and Azure Local control plane are nevertheless genuinely deployed and health-checked.

@@ -36,6 +36,9 @@ try {
     if (-not (Get-NetIPAddress -InterfaceIndex $adapter.ifIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object IPAddress -eq $lab.Gateway)) {
         New-NetIPAddress -InterfaceIndex $adapter.ifIndex -IPAddress $lab.Gateway -PrefixLength 24 | Out-Null
     }
+    if (-not (Get-NetFirewallRule -Name 'AzureLocalLab-Gateway-ICMPv4' -ErrorAction SilentlyContinue)) {
+        New-NetFirewallRule -Name 'AzureLocalLab-Gateway-ICMPv4' -DisplayName 'Azure Local gateway validation' -Direction Inbound -Action Allow -Protocol ICMPv4 -IcmpType 8 -InterfaceAlias $adapter.Name -LocalAddress $lab.Gateway -RemoteAddress $lab.Network | Out-Null
+    }
     if (-not (Get-NetNat -Name AzureLocalLab -ErrorAction SilentlyContinue)) {
         New-NetNat -Name AzureLocalLab -InternalIPInterfaceAddressPrefix $lab.Network | Out-Null
     }
