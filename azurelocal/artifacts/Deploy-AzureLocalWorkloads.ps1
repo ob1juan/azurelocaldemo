@@ -14,7 +14,8 @@ if ($settings.SqlServerEdition -notin @('Developer', 'Enterprise')) {
 $password = (Get-AzKeyVaultSecret -VaultName $settings.KeyVaultName -Name windowsAdminPassword).SecretValue
 $credential = [pscredential]::new('Administrator', $password)
 $imageCredential = [pscredential]::new('Administrator', (ConvertTo-SecureString 'JS123!!' -AsPlainText -Force))
-$nodeSession = New-PSSession -VMName $lab.Names.Node -Credential $credential
+$nodeCredential = New-AzureLocalNodeCredential -Configuration $lab -Password $password
+$nodeSession = New-PSSession -VMName $lab.Names.Node -Credential $nodeCredential
 $ssh = $null
 
 function Invoke-LinuxCommand {

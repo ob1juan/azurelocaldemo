@@ -140,24 +140,24 @@ try {
     New-AzureLocalWindowsVM -Name $lab.Names.Node -ParentVhd $nodeImage -Path $lab.DataPath -SwitchName $lab.Switch -Password $password.SecretValue -Address $lab.NodeAddress -DnsAddress $lab.DomainControllerAddress -Gateway $lab.Gateway -MemoryBytes 80GB -ProcessorCount 12 -TimeZone $settings.TimeZone -AzureLocalNode
     Set-VM -Name $lab.Names.Node -AutomaticStartDelay 60
     if ((Get-VM -Name $lab.Names.Node).State -ne 'Running') { Start-VM -Name $lab.Names.Node | Out-Null }
-    Wait-AzureLocalPowerShellDirect -VMName $lab.Names.Node -Credential $credential
+    $deploymentCredential = New-AzureLocalNodeCredential -Configuration $lab -Password $password.SecretValue
+    $nodeCredential = Wait-AzureLocalPowerShellDirect -VMName $lab.Names.Node -Credential $credential -FallbackCredential $deploymentCredential -PassThru
     $adapters = @(Get-VMNetworkAdapter -VMName $lab.Names.Node | Select-Object Name, MacAddress)
-    Invoke-Command -VMName $lab.Names.Node -Credential $credential -ArgumentList (,$adapters) -ScriptBlock {
+    Invoke-Command -VMName $lab.Names.Node -Credential $nodeCredential -ArgumentList (,$adapters) -ScriptBlock {
         param($Adapters)
         $ErrorActionPreference = 'Stop'
         if ((Get-CimInstance Win32_OperatingSystem).Caption -notmatch 'Azure (Stack HCI|Local)') {
             throw 'The cluster node is not running the Azure Local operating system.'
         }
+        if (Test-Path HKLM:\Cluster) { return }
         foreach ($adapter in $Adapters) {
             $nic = Get-NetAdapter | Where-Object { ($_.MacAddress -replace '-', '') -eq $adapter.MacAddress }
             if (-not $nic) { throw "Cannot find Azure Local uplink '$($adapter.Name)'." }
             if ($nic.Name -ne $adapter.Name) { $nic | Rename-NetAdapter -NewName $adapter.Name }
         }
-        if (-not (Test-Path HKLM:\Cluster)) {
-            Set-NetIPInterface -InterfaceAlias Port2 -AddressFamily IPv4 -Dhcp Disabled
-            Get-NetIPAddress -InterfaceAlias Port2 -AddressFamily IPv4 -ErrorAction SilentlyContinue | Remove-NetIPAddress -Confirm:$false
-            Get-NetRoute -InterfaceAlias Port2 -DestinationPrefix 0.0.0.0/0 -ErrorAction SilentlyContinue | Remove-NetRoute -Confirm:$false
-        }
+        Set-NetIPInterface -InterfaceAlias Port2 -AddressFamily IPv4 -Dhcp Disabled
+        Get-NetIPAddress -InterfaceAlias Port2 -AddressFamily IPv4 -ErrorAction SilentlyContinue | Remove-NetIPAddress -Confirm:$false
+        Get-NetRoute -InterfaceAlias Port2 -DestinationPrefix 0.0.0.0/0 -ErrorAction SilentlyContinue | Remove-NetRoute -Confirm:$false
         if ((Get-Disk -Number 1).PartitionStyle -eq 'RAW') {
             Get-Disk -Number 1 | Initialize-Disk -PartitionStyle GPT -PassThru |
                 New-Partition -UseMaximumSize -DriveLetter D |
@@ -175,7 +175,7 @@ try {
     Set-AzureLocalDeploymentStatus -State Running -Step $step
     Wait-AzureLocalCondition -Description 'Azure Local image bootstrap modules' -TimeoutSeconds 1800 -Condition {
         try {
-            Invoke-Command -VMName $lab.Names.Node -Credential $credential -ErrorAction Stop -ScriptBlock {
+            Invoke-Command -VMName $lab.Names.Node -Credential $nodeCredential -ErrorAction Stop -ScriptBlock {
                 [bool](Get-Command Invoke-AzStackHciArcInitialization -ErrorAction SilentlyContinue)
             }
         } catch [System.Management.Automation.Remoting.PSRemotingTransportException] {
@@ -189,7 +189,7 @@ try {
     if ($nodeResources.Count -eq 0) {
         $token = Get-AzureLocalArmToken
         $accountId = (Get-AzContext).Account.Id
-        Invoke-Command -VMName $lab.Names.Node -Credential $credential -ArgumentList $settings, $token, $accountId -ScriptBlock {
+        Invoke-Command -VMName $lab.Names.Node -Credential $nodeCredential -ArgumentList $settings, $token, $accountId -ScriptBlock {
             param($Settings, $Token, $AccountId)
             $ErrorActionPreference = 'Stop'
             Invoke-AzStackHciArcInitialization -SubscriptionID $Settings.SubscriptionId -ResourceGroup $Settings.ResourceGroup -TenantID $Settings.TenantId -Region $Settings.AzureLocalRegion -Cloud AzureCloud -ArmAccessToken $Token -AccountID $AccountId

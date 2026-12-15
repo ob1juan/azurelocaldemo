@@ -23,17 +23,18 @@ Import-Module Az.KeyVault -RequiredVersion 6.4.1
 Connect-AzAccount -Identity -Tenant $settings.TenantId -Subscription $settings.SubscriptionId | Out-Null
 $password = (Get-AzKeyVaultSecret -VaultName $settings.KeyVaultName -Name windowsAdminPassword).SecretValue
 $credential = [pscredential]::new('Administrator', $password)
+$nodeCredential = New-AzureLocalNodeCredential -Configuration $lab -Password $password
 if ($Target -eq 'Node') {
     if ($Command) {
-        Invoke-Command -VMName $lab.Names.Node -Credential $credential -ScriptBlock ([scriptblock]::Create($Command))
+        Invoke-Command -VMName $lab.Names.Node -Credential $nodeCredential -ScriptBlock ([scriptblock]::Create($Command))
     } else {
-        Enter-PSSession -VMName $lab.Names.Node -Credential $credential
+        Enter-PSSession -VMName $lab.Names.Node -Credential $nodeCredential
     }
     return
 }
 $name = if ($Target -eq 'SQL2') { $lab.Names.SecondarySql } else { $lab.Names.PrimarySql }
 if ($Command) {
-    Invoke-Command -VMName $lab.Names.Node -Credential $credential -ArgumentList $name, $credential, $Command -ScriptBlock {
+    Invoke-Command -VMName $lab.Names.Node -Credential $nodeCredential -ArgumentList $name, $credential, $Command -ScriptBlock {
         param($Name, $Credential, $Command)
         Invoke-Command -VMName $Name -Credential $Credential -ScriptBlock ([scriptblock]::Create($Command)) -ErrorAction Stop
     }

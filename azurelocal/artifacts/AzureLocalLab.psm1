@@ -38,6 +38,15 @@ function Get-AzureLocalLabConfiguration {
     }
 }
 
+function New-AzureLocalNodeCredential {
+    param(
+        [Parameter(Mandatory)]$Configuration,
+        [Parameter(Mandatory)][securestring]$Password
+    )
+
+    [pscredential]::new("$($Configuration.DomainNetbios)\$($Configuration.DeploymentUser)", $Password)
+}
+
 function Get-AzureLocalClusterParameters {
     param(
         [Parameter(Mandatory)]$Configuration,
@@ -380,7 +389,7 @@ function Test-AzureLocalCompletion {
     return $true
 }
 
-Export-ModuleMember -Function Get-AzureLocalLabConfiguration, Get-AzureLocalClusterParameters,
+Export-ModuleMember -Function Get-AzureLocalLabConfiguration, New-AzureLocalNodeCredential, Get-AzureLocalClusterParameters,
     Wait-AzureLocalCondition, Wait-AzureLocalPowerShellDirect, Save-AzureLocalImage,
     New-AzureLocalWindowsVM, Get-AzureLocalArmToken, Set-AzureLocalDeploymentStatus,
     Test-AzureLocalCompletion, New-AzureLocalSshSession, Get-AzureLocalLinuxTimeZone

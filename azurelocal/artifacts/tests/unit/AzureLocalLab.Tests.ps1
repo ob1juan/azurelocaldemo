@@ -174,7 +174,7 @@ Describe 'Azure Local first-boot readiness' {
             Where-Object { $_ -is [System.Management.Automation.Language.ScriptBlockExpressionAst] }
         $script:bootstrapCondition = $condition.ScriptBlock.GetScriptBlock()
         $lab = Get-AzureLocalLabConfiguration -NamingPrefix AzLocal
-        $credential = [pscredential]::new('Administrator', (ConvertTo-SecureString 'Test-only1!' -AsPlainText -Force))
+        $nodeCredential = [pscredential]::new('Administrator', (ConvertTo-SecureString 'Test-only1!' -AsPlainText -Force))
     }
 
     It 'waits through the image first-boot restart' {
@@ -192,6 +192,22 @@ Describe 'Azure Local first-boot readiness' {
     It 'does not hide non-transport initialization failures' {
         Mock Invoke-Command { throw [UnauthorizedAccessException]::new('Access denied.') }
         { & $script:bootstrapCondition } | Should Throw 'Access denied'
+    }
+}
+
+Describe 'Azure Local node access after domain join' {
+    It 'continues with the domain deployment user when local node logon is no longer accepted' {
+        $lab = Get-AzureLocalLabConfiguration -NamingPrefix AzLocal
+        $password = ConvertTo-SecureString 'Test-only1!' -AsPlainText -Force
+        $local = [pscredential]::new('Administrator', $password)
+        $domain = New-AzureLocalNodeCredential -Configuration $lab -Password $password
+        Mock Invoke-Command -ModuleName AzureLocalLab {
+            if ($Credential.UserName -eq 'AZURELOCAL\azl-lcm') { return 'AZLOCAL-NODE' }
+            throw 'The credential is invalid.'
+        }
+        $connected = Wait-AzureLocalPowerShellDirect -VMName $lab.Names.Node -Credential $local -FallbackCredential $domain -TimeoutSeconds 1 -PassThru
+        $connected.UserName | Should Be 'AZURELOCAL\azl-lcm'
+        Assert-MockCalled Invoke-Command -ModuleName AzureLocalLab -Times 2 -Exactly
     }
 }
 

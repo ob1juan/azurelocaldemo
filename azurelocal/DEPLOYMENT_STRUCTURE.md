@@ -88,8 +88,9 @@ C:\AzureLocal\Scripts\Connect-AzureLocalVm.ps1 -Target SQL2 -Command 'Get-Servic
 C:\AzureLocal\Scripts\Connect-AzureLocalVm.ps1 -Target Linux
 ```
 
-Windows commands traverse the Azure Local node using PowerShell Direct; interactive Windows
-shells use certificate-validated HTTPS WinRM. Linux uses SSH. Credentials remain in the private
+Windows commands traverse the Azure Local node using PowerShell Direct. The domain deployment
+user signs in to the joined node; SQL guests retain their own local administrator login.
+Interactive SQL guest shells use certificate-validated HTTPS WinRM. Linux uses SSH. Credentials remain in the private
 management Key Vault. Managed modernization endpoints and the administrator username are in the
 nonsecret configuration; retrieve `managedDatabaseAdminPassword` through `Get-AzKeyVaultSecret`.
 
