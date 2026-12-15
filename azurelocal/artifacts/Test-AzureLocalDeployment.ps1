@@ -75,7 +75,7 @@ try {
     $outerWorkloads = @(Get-VM | Where-Object { $_.Name -in @($lab.Names.PrimarySql, $lab.Names.SecondarySql, $lab.Names.Linux) })
     $health = [pscustomobject][ordered]@{
         ClusterDeploymentSucceeded = $deployment.deploymentMode -eq 'Deploy' -and $deployment.provisioningState -eq 'Succeeded' -and $deployment.reportedProperties.deploymentStatus.status -in @('Success', 'Succeeded')
-        ClusterConnected = $cluster.properties.status -eq 'Connected'
+        ClusterConnected = $cluster.properties.connectivityStatus -eq 'Connected'
         NodeUp = [bool]$nodeHealth.NodeUp
         StorageHealthy = [bool]$nodeHealth.StorageHealthy
         ResourceBridgeRunning = $bridges.Count -eq 1 -and $bridges[0].Properties.status -eq 'Running'

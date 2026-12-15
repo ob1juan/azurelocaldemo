@@ -288,3 +288,26 @@ Describe 'Azure Local end-to-end completion gate' {
         Test-AzureLocalCompletion -Health $partial | Should Be $false
     }
 }
+
+Describe 'Azure Local cloud connectivity check' {
+    It 'uses overall connectivity independently of the cluster agent status' {
+        $tokens = $null
+        $errors = $null
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile(
+            (Join-Path $artifactPath Test-AzureLocalDeployment.ps1), [ref]$tokens, [ref]$errors)
+        $entry = $ast.Find({
+            param($node)
+            $node -is [System.Management.Automation.Language.HashtableAst] -and
+                ($node.KeyValuePairs | Where-Object { $_.Item1.Value -eq 'ClusterConnected' })
+        }, $true).KeyValuePairs | Where-Object { $_.Item1.Value -eq 'ClusterConnected' }
+        $connected = [scriptblock]::Create($entry.Item2.Extent.Text)
+        $cluster = [pscustomobject]@{
+            properties = [pscustomobject]@{ status = 'ConnectedRecently'; connectivityStatus = 'Connected' }
+        }
+        (& $connected) | Should Be $true
+        foreach ($state in @('PartiallyConnected', 'Disconnected', $null)) {
+            $cluster.properties.connectivityStatus = $state
+            (& $connected) | Should Be $false
+        }
+    }
+}

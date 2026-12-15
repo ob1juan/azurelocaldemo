@@ -73,6 +73,10 @@ ARM success is only infrastructure completion. The wrapper waits for
 `C:\AzureLocal\Logs\DeploymentStatus.json`. `Health.json` contains the live acceptance results;
 missing checks, non-boolean checks, and any failed check reject completion.
 
+After the outer VM starts, allow a few minutes for the nested Arc node and resource bridge
+to report online. Use the cluster's overall connectivity status to confirm it is connected;
+the cluster agent can separately report `ConnectedRecently`.
+
 On the outer host:
 
 ```powershell
