@@ -154,6 +154,43 @@ Describe 'Azure Local first-boot readiness' {
     }
 }
 
+Describe 'Azure Local Arc node discovery' {
+    BeforeEach {
+        $tokens = $null
+        $errors = $null
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile(
+            (Join-Path $artifactPath Initialize-AzureLocal.ps1), [ref]$tokens, [ref]$errors)
+        $assignment = $ast.Find({
+            param($node)
+            $node -is [System.Management.Automation.Language.AssignmentStatementAst] -and
+                $node.Left.Extent.Text -eq '$nodeResources'
+        }, $true)
+        $script:arcNodeDiscovery = [scriptblock]::Create($assignment.Extent.Text)
+        $settings = [pscustomobject]@{ ResourceGroup = 'AzureLocal' }
+        $lab = Get-AzureLocalLabConfiguration -NamingPrefix AzLocal
+    }
+
+    It 'allows registration when the node does not exist yet' {
+        function Get-AzResource {
+            param($ResourceGroupName, $ResourceType, $Name)
+            if ($Name) { throw 'ResourceNotFound' }
+        }
+        . $script:arcNodeDiscovery
+        $nodeResources.Count | Should Be 0
+    }
+
+    It 'does not mistake another Arc machine for the cluster node' {
+        function Get-AzResource {
+            param($ResourceGroupName, $ResourceType, $Name)
+            [pscustomobject]@{ Name = 'AnotherServer' }
+            [pscustomobject]@{ Name = 'AzLocal-node' }
+        }
+        . $script:arcNodeDiscovery
+        $nodeResources.Count | Should Be 1
+        $nodeResources[0].Name | Should Be 'AzLocal-node'
+    }
+}
+
 Describe 'Single-node Azure Local deployment contract' {
     It 'generates one node, one teamed management-compute intent, and no storage network or witness' {
         $configuration = Get-AzureLocalLabConfiguration -NamingPrefix AzureL7

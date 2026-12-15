@@ -181,7 +181,8 @@ try {
         }
     }
     $nodeResourceId = "$resourceGroupId/providers/Microsoft.HybridCompute/machines/$($lab.Names.Node)"
-    $nodeResources = @(Get-AzResource -ResourceGroupName $settings.ResourceGroup -ResourceType Microsoft.HybridCompute/machines -Name $lab.Names.Node)
+    $nodeResources = @(Get-AzResource -ResourceGroupName $settings.ResourceGroup -ResourceType Microsoft.HybridCompute/machines |
+        Where-Object Name -eq $lab.Names.Node)
     if ($nodeResources.Count -eq 0) {
         $token = Get-AzureLocalArmToken
         $accountId = (Get-AzContext).Account.Id
