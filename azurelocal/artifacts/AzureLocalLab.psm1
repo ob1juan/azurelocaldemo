@@ -96,7 +96,8 @@ function Get-AzureLocalClusterParameters {
         })
         storageNetworkList = @()
         storageConnectivitySwitchless = $false
-        enableStorageAutoIp = $false
+        # Static storage addressing is validated even when no storage intent exists.
+        enableStorageAutoIp = $true
         customLocation = "$($Configuration.Names.Cluster.ToLowerInvariant())-location"
     }
 }

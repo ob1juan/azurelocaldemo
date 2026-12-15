@@ -205,7 +205,7 @@ Describe 'Single-node Azure Local deployment contract' {
         ($parameters.intentList[0].trafficType -join ',') | Should Be 'Management,Compute'
         ($parameters.intentList[0].adapter -join ',') | Should Be 'Port1,Port2'
         $parameters.storageNetworkList.Count | Should Be 0
-        $parameters.enableStorageAutoIp | Should Be $false
+        $parameters.enableStorageAutoIp | Should Be $true
         $parameters.witnessType | Should Be 'No Witness'
         $parameters.clusterWitnessStorageAccountName | Should Match '^[a-z0-9]{3,24}$'
         ($parameters.namingPrefix.Length -le 8) | Should Be $true
