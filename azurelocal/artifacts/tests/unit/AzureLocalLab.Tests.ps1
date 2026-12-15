@@ -207,6 +207,7 @@ Describe 'Single-node Azure Local deployment contract' {
         $parameters.storageNetworkList.Count | Should Be 0
         $parameters.enableStorageAutoIp | Should Be $false
         $parameters.witnessType | Should Be 'No Witness'
+        $parameters.clusterWitnessStorageAccountName | Should Match '^[a-z0-9]{3,24}$'
         ($parameters.namingPrefix.Length -le 8) | Should Be $true
         ($parameters.localAdminPassword -is [securestring]) | Should Be $true
         ($parameters.AzureStackLCMAdminPasssword -is [securestring]) | Should Be $true

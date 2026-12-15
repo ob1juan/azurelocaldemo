@@ -57,6 +57,7 @@ function Get-AzureLocalClusterParameters {
         tenantId = $TenantId
         keyVaultName = "azlkv$UniqueSuffix"
         diagnosticStorageAccountName = "azldiag$UniqueSuffix"
+        clusterWitnessStorageAccountName = "azlwit$UniqueSuffix"
         witnessType = 'No Witness'
         localAdminUserName = 'Administrator'
         localAdminPassword = $Password
