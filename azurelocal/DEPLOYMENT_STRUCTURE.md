@@ -57,10 +57,12 @@ bridge and Azure Local control plane are nevertheless genuinely deployed and hea
    It creates AD/DNS and the real Azure Local node, with Secure Boot, vTPM, nested virtualization,
    two MAC-spoofing/team-capable uplinks, a package disk, and four raw capacity disks.
 5. AD artifacts and the deployment account are prepared. The node is Arc-registered in **East US**.
-   Cloud deployment uses a pinned Microsoft LocalBox ARM template, first **Validate**, then **Deploy**.
-   The single-server configuration has one management/compute intent, two adapters, no storage
-   network intent, and no witness.
-6. Only after cloud deployment succeeds are the three application VMs created on Azure Local
+   Cloud deployment follows [Microsoft Azure Arc Jumpstart LocalBox](https://github.com/microsoft/azure_arc/tree/7d50a3e0f50800527909a725b3dcda5d1217178f/azure_jumpstart_localbox):
+   run **Validate**, then **Deploy**, against its pinned cluster template. Rather than LocalBox's
+   two-node topology, this lab uses Microsoft's [single-server network pattern](https://learn.microsoft.com/azure/azure-local/plan/single-server-deployment):
+   one management/compute intent, two teamed adapters, no storage network intent, and no witness.
+6. The worker waits for Azure to report the provisioned cluster connected and the resource bridge
+   behind its custom location running. Only then does it create the three application VMs on
    cluster shared storage. Existing application/AG payloads run there. Factory image passwords
    are replaced before onboarding. Guest IMDS access is blocked.
 7. The worker installs Arc/SQL extensions, TLS certificates and HTTPS remoting, the VPN endpoint,

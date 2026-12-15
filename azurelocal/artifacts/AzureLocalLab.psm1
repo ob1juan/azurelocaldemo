@@ -21,6 +21,7 @@ function Get-AzureLocalLabConfiguration {
         }
         Domain = 'azurelocal.lab'
         DomainNetbios = 'AZURELOCAL'
+        CustomLocationName = "$($NamingPrefix.ToLowerInvariant())-cl-location"
         OrganizationalUnit = 'OU=Cluster,OU=AzureLocal,DC=azurelocal,DC=lab'
         DeploymentUser = 'azl-lcm'
         Network = '10.10.1.0/24'
@@ -107,7 +108,39 @@ function Get-AzureLocalClusterParameters {
         storageConnectivitySwitchless = $false
         # Static storage addressing is validated even when no storage intent exists.
         enableStorageAutoIp = $true
-        customLocation = "$($Configuration.Names.Cluster.ToLowerInvariant())-location"
+        customLocation = $Configuration.CustomLocationName
+    }
+}
+
+function Get-AzureLocalResourceProperties {
+    param([string]$ResourceId, [string]$ApiVersion)
+
+    $response = Invoke-AzRestMethod -Path "${ResourceId}?api-version=$ApiVersion" -Method GET
+    if ($response.StatusCode -eq 404) { return $null }
+    if ($response.StatusCode -ne 200) { throw "Azure Local resource query for '$ResourceId' failed: HTTP $($response.StatusCode)." }
+    ($response.Content | ConvertFrom-Json).properties
+}
+
+function Get-AzureLocalControlPlaneHealth {
+    param(
+        [Parameter(Mandatory)][string]$ResourceGroupId,
+        [Parameter(Mandatory)]$Configuration
+    )
+
+    $cluster = Get-AzureLocalResourceProperties -ResourceId "$ResourceGroupId/providers/Microsoft.AzureStackHCI/clusters/$($Configuration.Names.Cluster)" -ApiVersion '2024-09-01-preview' |
+        Select-Object provisioningState, connectivityStatus
+    $location = Get-AzureLocalResourceProperties -ResourceId "$ResourceGroupId/providers/Microsoft.ExtendedLocation/customLocations/$($Configuration.CustomLocationName)" -ApiVersion '2021-08-15' |
+        Select-Object provisioningState, hostResourceId
+    $bridge = $null
+    $bridgePrefix = [regex]::Escape("$ResourceGroupId/providers/Microsoft.ResourceConnector/appliances/")
+    if ($location -and $location.provisioningState -eq 'Succeeded' -and $location.hostResourceId -match "^${bridgePrefix}[^/?]+$") {
+        $bridge = Get-AzureLocalResourceProperties -ResourceId $location.hostResourceId -ApiVersion '2022-10-27' |
+            Select-Object provisioningState, status
+    }
+
+    [pscustomobject]@{
+        ClusterConnected = $cluster -and $cluster.provisioningState -eq 'Succeeded' -and $cluster.connectivityStatus -eq 'Connected'
+        ResourceBridgeRunning = $bridge -and $bridge.provisioningState -eq 'Succeeded' -and $bridge.status -eq 'Running'
     }
 }
 
@@ -390,6 +423,7 @@ function Test-AzureLocalCompletion {
 }
 
 Export-ModuleMember -Function Get-AzureLocalLabConfiguration, New-AzureLocalNodeCredential, Get-AzureLocalClusterParameters,
+    Get-AzureLocalControlPlaneHealth,
     Wait-AzureLocalCondition, Wait-AzureLocalPowerShellDirect, Save-AzureLocalImage,
     New-AzureLocalWindowsVM, Get-AzureLocalArmToken, Set-AzureLocalDeploymentStatus,
     Test-AzureLocalCompletion, New-AzureLocalSshSession, Get-AzureLocalLinuxTimeZone

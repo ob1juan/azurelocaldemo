@@ -18,11 +18,11 @@ $nodeCredential = New-AzureLocalNodeCredential -Configuration $lab -Password $pa
 $nodeSession = New-PSSession -VMName $lab.Names.Node -Credential $nodeCredential
 $ssh = $null
 try {
-    $clusterId = "/subscriptions/$($settings.SubscriptionId)/resourceGroups/$($settings.ResourceGroup)/providers/Microsoft.AzureStackHCI/clusters/$($lab.Names.Cluster)"
-    $clusterResponse = Invoke-AzRestMethod -Path "${clusterId}?api-version=2024-09-01-preview" -Method GET
+    $resourceGroupId = "/subscriptions/$($settings.SubscriptionId)/resourceGroups/$($settings.ResourceGroup)"
+    $clusterId = "$resourceGroupId/providers/Microsoft.AzureStackHCI/clusters/$($lab.Names.Cluster)"
+    $controlPlane = Get-AzureLocalControlPlaneHealth -ResourceGroupId $resourceGroupId -Configuration $lab
     $deploymentResponse = Invoke-AzRestMethod -Path "$clusterId/deploymentSettings/default?api-version=2024-09-01-preview" -Method GET
-    if ($clusterResponse.StatusCode -ne 200 -or $deploymentResponse.StatusCode -ne 200) { throw 'Cannot query the deployed Azure Local cluster and deployment settings.' }
-    $cluster = $clusterResponse.Content | ConvertFrom-Json
+    if ($deploymentResponse.StatusCode -ne 200) { throw "Cannot query Azure Local deployment settings: HTTP $($deploymentResponse.StatusCode)." }
     $deployment = ($deploymentResponse.Content | ConvertFrom-Json).properties
     $nodeHealth = Invoke-Command -Session $nodeSession -ArgumentList $lab, $credential -ScriptBlock {
         param($Lab, $Credential)
@@ -68,7 +68,6 @@ try {
             $sqlExtensionsHealthy = $sqlExtensionsHealthy -and ($extension.Content | ConvertFrom-Json).properties.provisioningState -eq 'Succeeded'
         }
     }
-    $bridges = @(Get-AzResource -ResourceGroupName $settings.ResourceGroup -ResourceType Microsoft.ResourceConnector/appliances -ExpandProperties)
     $windowsApp = Invoke-WebRequest -UseBasicParsing -Uri "http://$($lab.PrimarySqlAddress)/" -TimeoutSec 60
     $linuxApp = Invoke-WebRequest -UseBasicParsing -Uri "http://$($lab.LinuxAddress)/" -TimeoutSec 60
     $windowsHttpsApp = Invoke-WebRequest -UseBasicParsing -Uri "https://$($lab.Names.PrimarySql)/" -TimeoutSec 60
@@ -76,10 +75,10 @@ try {
     $outerWorkloads = @(Get-VM | Where-Object { $_.Name -in @($lab.Names.PrimarySql, $lab.Names.SecondarySql, $lab.Names.Linux) })
     $health = [pscustomobject][ordered]@{
         ClusterDeploymentSucceeded = $deployment.deploymentMode -eq 'Deploy' -and $deployment.provisioningState -eq 'Succeeded' -and $deployment.reportedProperties.deploymentStatus.status -in @('Success', 'Succeeded')
-        ClusterConnected = $cluster.properties.connectivityStatus -eq 'Connected'
+        ClusterConnected = $controlPlane.ClusterConnected
         NodeUp = [bool]$nodeHealth.NodeUp
         StorageHealthy = [bool]$nodeHealth.StorageHealthy
-        ResourceBridgeRunning = $bridges.Count -eq 1 -and $bridges[0].Properties.status -eq 'Running'
+        ResourceBridgeRunning = $controlPlane.ResourceBridgeRunning
         WorkloadsOnAzureLocal = [bool]$nodeHealth.WorkloadsOnAzureLocal -and $outerWorkloads.Count -eq 0
         ServerNamesValid = [bool]$serverNamesValid
         SqlAvailabilityGroupHealthy = [bool]$nodeHealth.SqlAvailabilityGroupHealthy

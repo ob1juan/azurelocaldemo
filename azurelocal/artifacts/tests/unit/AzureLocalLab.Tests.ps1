@@ -305,25 +305,53 @@ Describe 'Azure Local end-to-end completion gate' {
     }
 }
 
-Describe 'Azure Local cloud connectivity check' {
-    It 'uses overall connectivity independently of the cluster agent status' {
-        $tokens = $null
-        $errors = $null
-        $ast = [System.Management.Automation.Language.Parser]::ParseFile(
-            (Join-Path $artifactPath Test-AzureLocalDeployment.ps1), [ref]$tokens, [ref]$errors)
-        $entry = $ast.Find({
-            param($node)
-            $node -is [System.Management.Automation.Language.HashtableAst] -and
-                ($node.KeyValuePairs | Where-Object { $_.Item1.Value -eq 'ClusterConnected' })
-        }, $true).KeyValuePairs | Where-Object { $_.Item1.Value -eq 'ClusterConnected' }
-        $connected = [scriptblock]::Create($entry.Item2.Extent.Text)
-        $cluster = [pscustomobject]@{
-            properties = [pscustomobject]@{ status = 'ConnectedRecently'; connectivityStatus = 'Connected' }
+InModuleScope AzureLocalLab {
+    function Invoke-AzRestMethod { [CmdletBinding()] param([string]$Path, [string]$Method) }
+
+    Describe 'Azure Local control plane readiness' {
+        BeforeEach {
+            $script:resourceGroup = '/subscriptions/test-subscription/resourceGroups/AzureLocal'
+            $script:bridgeId = "$script:resourceGroup/providers/Microsoft.ResourceConnector/appliances/AzLocal-cl-arcbridge"
+            $script:cluster = @{ provisioningState = 'Succeeded'; status = 'ConnectedRecently'; connectivityStatus = 'Connected' }
+            $script:location = @{ provisioningState = 'Succeeded'; hostResourceId = $script:bridgeId }
+            $script:bridge = @{ provisioningState = 'Succeeded'; status = 'Running' }
+            $lab = Get-AzureLocalLabConfiguration -NamingPrefix AzLocal
+            Mock Invoke-AzRestMethod {
+                $resource = switch -Wildcard ($Path) {
+                    '*/clusters/AzLocal-cl?api-version=*' { $script:cluster }
+                    '*/customLocations/azlocal-cl-location?api-version=*' { $script:location }
+                    '*/appliances/AzLocal-cl-arcbridge?api-version=*' { $script:bridge }
+                    default { throw "Unexpected resource query: $Path" }
+                }
+                if ($null -eq $resource) { return [pscustomobject]@{ StatusCode = 404 } }
+                [pscustomobject]@{ StatusCode = 200; Content = @{ properties = $resource } | ConvertTo-Json }
+            }
         }
-        (& $connected) | Should Be $true
-        foreach ($state in @('PartiallyConnected', 'Disconnected', $null)) {
-            $cluster.properties.connectivityStatus = $state
-            (& $connected) | Should Be $false
+
+        It 'accepts the connected cluster and its custom location bridge independently of agent status' {
+            $health = Get-AzureLocalControlPlaneHealth -ResourceGroupId $script:resourceGroup -Configuration $lab
+            $health.ClusterConnected | Should Be $true
+            $health.ResourceBridgeRunning | Should Be $true
+        }
+
+        It 'rejects partial connectivity or an offline bridge' {
+            $script:cluster.connectivityStatus = 'PartiallyConnected'
+            $script:bridge.status = 'Offline'
+            $health = Get-AzureLocalControlPlaneHealth -ResourceGroupId $script:resourceGroup -Configuration $lab
+            $health.ClusterConnected | Should Be $false
+            $health.ResourceBridgeRunning | Should Be $false
+        }
+
+        It 'does not confuse an absent or unrelated custom location with a ready bridge' {
+            $script:location.hostResourceId = '/subscriptions/other/resourceGroups/Other/providers/Microsoft.ResourceConnector/appliances/wrong'
+            (Get-AzureLocalControlPlaneHealth -ResourceGroupId $script:resourceGroup -Configuration $lab).ResourceBridgeRunning | Should Be $false
+            $script:location = $null
+            (Get-AzureLocalControlPlaneHealth -ResourceGroupId $script:resourceGroup -Configuration $lab).ResourceBridgeRunning | Should Be $false
+        }
+
+        It 'surfaces authorization failures rather than waiting for readiness' {
+            Mock Invoke-AzRestMethod { [pscustomobject]@{ StatusCode = 403 } }
+            { Get-AzureLocalControlPlaneHealth -ResourceGroupId $script:resourceGroup -Configuration $lab } | Should Throw 'HTTP 403'
         }
     }
 }

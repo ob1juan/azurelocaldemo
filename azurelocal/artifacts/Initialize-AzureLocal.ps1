@@ -229,6 +229,13 @@ try {
         }
     }
 
+    $step = 'Azure Local control plane readiness'
+    Set-AzureLocalDeploymentStatus -State Running -Step $step
+    Wait-AzureLocalCondition -Description 'connected Azure Local cluster and running resource bridge' -TimeoutSeconds 900 -Condition {
+        $controlPlane = Get-AzureLocalControlPlaneHealth -ResourceGroupId $resourceGroupId -Configuration $lab
+        $controlPlane.ClusterConnected -and $controlPlane.ResourceBridgeRunning
+    }
+
     $step = 'Workloads on Azure Local'
     Set-AzureLocalDeploymentStatus -State Running -Step $step
     & (Join-Path $PSScriptRoot 'Deploy-AzureLocalWorkloads.ps1') -ConfigurationPath $ConfigurationPath
